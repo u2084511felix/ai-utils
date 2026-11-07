@@ -343,3 +343,39 @@ async def test_concurrent_callers_share_capacity(shared_capacity, clock):
     await shared_capacity.start_call(model="gpt-5.2", input_tokens=5)
     expected = 2
     assert clock.now == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("usage,expected", [(TokenUsage(input_tokens=10, output_tokens=5), 0.0000875), (None, 0.0000175)])
+def test_settlement_returns_amount(reserved, usage, expected):
+    """GIVEN a reservation. WHEN it is settled. THEN the call returns its cost or estimate."""
+    budget, charge = reserved
+    amount = budget.finish_call(charge=charge, usage=usage)
+    assert amount == pytest.approx(expected)
+
+
+def test_sync_reservation_reports_capacity_wait(reserved):
+    """GIVEN full token capacity. WHEN a sync reservation starts. THEN its wait is returned."""
+    charge = reserved[0].start_sync(model="gpt-5.2", input_tokens=10)
+    expected = 1.0
+    assert charge.capacity_wait == pytest.approx(expected)
+
+
+@pytest.mark.asyncio
+async def test_async_reservation_reports_capacity_wait(reserved):
+    """GIVEN full token capacity. WHEN an async reservation starts. THEN its wait is returned."""
+    charge = await reserved[0].start_call(model="gpt-5.2", input_tokens=10)
+    expected = 1.0
+    assert charge.capacity_wait == pytest.approx(expected)
+
+
+@pytest.fixture
+def waited_charge(reserved):
+    budget = reserved[0]
+    return budget, budget.start_sync(model="gpt-5.2", input_tokens=10)
+
+
+def test_waited_reservation_can_be_settled(waited_charge):
+    """GIVEN a reservation after a wait. WHEN it is settled. THEN its estimate is returned."""
+    budget, charge = waited_charge
+    amount = budget.finish_call(charge=charge, usage=None)
+    assert amount == charge.estimate_usd

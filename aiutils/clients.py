@@ -3,7 +3,7 @@
 import logging
 import os
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from inspect import signature
 from typing import Any, Callable, TypeAlias
@@ -15,7 +15,7 @@ from pydantic import BaseModel, SkipValidation
 from .budget import SpendBudget, TokenUsage
 from .exceptions import BudgetExceededError, CallCancelledError, InitializationError
 from .models import Vendor
-from .retries import make_request_runner, RequestRunner, RetryPolicy, make_retry_policy
+from .retries import AttemptRecord, make_request_runner, RequestRunner, RetryPolicy, make_retry_policy
 from .schemas import validate_model, validate_schema
 
 
@@ -89,6 +89,9 @@ class ClientReply:
         error: Original failure for an unsuccessful reply.
         response: Complete provider response.
         parsed: Pydantic output when the parsing API is used.
+        attempts: Records for all transport attempts, in call order.
+        cost_usd: Confirmed cost for all attempts in this request.
+        unresolved_usd: Cost estimates for attempts without reported usage.
     """
 
     content: Any = ""
@@ -96,6 +99,9 @@ class ClientReply:
     error: Exception | None = None
     response: Any = None
     parsed: BaseModel | None = None
+    attempts: tuple[AttemptRecord, ...] = ()
+    cost_usd: float = 0.0
+    unresolved_usd: float = 0.0
 
     def __post_init__(self):
         if self.error is None and not isinstance(self.usage, TokenUsage):
@@ -237,10 +243,10 @@ class Client:
         except (BudgetExceededError, CallCancelledError):
             raise
         except Exception as error:
-            return ClientReply(error=error)
+            return self._reply(ClientReply(error=error), runner)
         if verbose:
             self.logger.debug(response.model_dump() if "input" in params else response)
-        return _parse_response(response)
+        return self._reply(_parse_response(response), runner)
 
     async def _arequest(self, operation, params, input_tokens, cancel, verbose):
         params = deepcopy(params)
@@ -258,10 +264,14 @@ class Client:
         except (BudgetExceededError, CallCancelledError):
             raise
         except Exception as error:
-            return ClientReply(error=error)
+            return self._reply(ClientReply(error=error), runner)
         if verbose:
             self.logger.debug(response.model_dump() if "input" in params else response)
-        return _parse_response(response)
+        return self._reply(_parse_response(response), runner)
+
+    def _reply(self, reply, runner):
+        return replace(reply, attempts=runner.attempts, cost_usd=runner.cost_usd,
+                       unresolved_usd=runner.unresolved_usd)
 
 
     def responses_create(self, prompt=None, *, model, tools=None, verbose=False,
@@ -354,8 +364,8 @@ def _validate_parse(params):
 
 def make_client(
     vendor: str | Vendor = Vendor.OPENAI, 
-    client: ClientInstance = make_openai_client(),
-    async_client: ClientInstance = make_async_openai_client(),
+    client: ClientInstance | None = None,
+    async_client: ClientInstance | None = None,
     logger: logging.Logger = logging.getLogger(__name__), 
     runner_func = make_request_runner,
     retry_policy: dict | RetryPolicy = make_retry_policy(),
@@ -365,8 +375,8 @@ def make_client(
 
     Args:
         vendor: Provider for the SDK transport pair.
-        client: Explicit synchronous SDK client.
-        async_client: Explicit asynchronous SDK client.
+        client: Synchronous SDK client, or None to create one.
+        async_client: Asynchronous SDK client, or None to create one.
         logger: Request logger.
         retry_policy: Retry limits after the initial attempt.
         budget: Shared capacity and spend budget.
@@ -378,9 +388,10 @@ def make_client(
     Raises:
         ValueError: Injected transports permit SDK retries.
     """
+    vendor = Vendor(vendor.lower())
     for c in (client, async_client):
         if c is None:
-            raise ValueError(f"Both SDK transports are required, but {c} is None.")
+            continue
         if type(getattr(c, "max_retries", None)) is not int or c.max_retries != 0:
             raise ValueError("Injected SDK clients must have max_retries=0.")
 
@@ -390,7 +401,10 @@ def make_client(
         except Exception as e:
             raise ValueError(f"Failed to create retry policy from dictionary: {e}") from e
 
-    vendor = Vendor(vendor.lower())
+    if client is None:
+        client = _make_sdk(OpenAI, **_vendor_kwargs(vendor))
+    if async_client is None:
+        async_client = _make_sdk(AsyncOpenAI, **_vendor_kwargs(vendor))
     try:
         return Client(
             client=client,

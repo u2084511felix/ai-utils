@@ -33,37 +33,30 @@ def get_token_count(text):
 
 async def get_embedding(
     text,
-    client=make_client(Vendor.OPENAI),
+    client=None,
     model=EmbeddingModels.LARGE,
     dimensions=3072,
     encoding_format="float"
 ) -> list[float]:
-    """
-    Response object:
-    {
-      "object": "list",
-      "data": [
-        {
-          "object": "embedding",
-          "index": 0,
-          "embedding": [
-            -0.006929283495992422,
-            -0.005336422007530928,
-            -4.547132266452536e-05,
-            -0.024047505110502243
-          ],
-        }
-      ],
-      "model": "text-embedding-3-small",
-      "usage": {
-        "prompt_tokens": 5,
-        "total_tokens": 5
-      }
-    }
+    """Get an embedding for text.
 
+    Args:
+        text: Text to encode.
+        client: Client to use, or None to create one.
+        model: Embedding model name.
+        dimensions: Requested vector size.
+        encoding_format: Requested number format.
+
+    Returns:
+        The embedding vector.
+
+    Raises:
+        ClientError: The provider request failed.
+        ValueError: The model name is invalid.
     """
     min_dimensions = 1536
     model = EmbeddingModels(model.lower())
+    client = make_client(Vendor.OPENAI) if client is None else client
     match model:
         case EmbeddingModels.SMALL | EmbeddingModels.LEGACY:
             if dimensions > min_dimensions:

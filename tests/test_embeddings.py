@@ -96,7 +96,8 @@ async def test_unknown_embedding_model_rejected(embedding_client):
 
 @pytest.fixture
 def named_encoding(monkeypatch):
-    monkeypatch.setattr(embeddings.tiktoken, "get_encoding", lambda name: Mock(encode=lambda text: list(text)))
+    mock_get_encoding = Mock(encode=lambda text: list(text))
+    monkeypatch.setattr(embeddings.tiktoken, "get_encoding", lambda name: mock_get_encoding)
 
 
 def test_token_count_uses_named_encoding(named_encoding):
@@ -114,4 +115,19 @@ def test_token_count_counts_encoder_output(encoding, text, expected):
     WHEN the text operation is called.
     THEN the token count matches the encoded text."""
     result = embeddings.get_token_count(text)
+    assert result == expected
+
+
+@pytest.fixture
+def default_request(embedding_request, monkeypatch):
+    factory = Mock(return_value=embedding_request)
+    monkeypatch.setattr(embeddings, "make_client", factory)
+    return embedding_request
+
+
+@pytest.mark.asyncio
+async def test_embedding_creates_default_client(default_request):
+    """GIVEN no supplied client. WHEN an embedding is requested. THEN a new client is used."""
+    result = await embeddings.get_embedding("text")
+    expected = default_request.make_embeddings.return_value
     assert result == expected

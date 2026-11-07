@@ -1,6 +1,6 @@
 """Shared token capacity and model spend limits."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import Lock
 import time
 from types import MappingProxyType
@@ -60,10 +60,12 @@ class Reservation:
         model: Normalized model name.
         input_tokens: Estimated input tokens.
         estimate_usd: Reserved input cost in US dollars.
+        capacity_wait: Seconds spent waiting for token capacity.
     """
     model: str
     input_tokens: int
     estimate_usd: float
+    capacity_wait: float = 0.0
 
 
 class SpendBudget(Protocol):
@@ -115,8 +117,8 @@ class SpendBudget(Protocol):
         """Reserve capacity and input cost for a sync call."""
         ...
 
-    def finish_call(self, *, charge: Reservation, usage: TokenUsage | None) -> None:
-        """Settle one reservation with reported usage or an unresolved estimate."""
+    def finish_call(self, *, charge: Reservation, usage: TokenUsage | None) -> float:
+        """Settle a reservation and return its cost or unresolved estimate."""
         ...
 
     def release_call(self, *, charge: Reservation) -> None:
@@ -225,7 +227,9 @@ class _SpendBudget:
         check_cancel(cancel)
         charge = self._prepare(model, input_tokens)
         while (delay := self._reserve(charge, cancel)) is not None:
+            started = time.monotonic()
             await wait(delay, cancel)
+            charge = replace(charge, capacity_wait=charge.capacity_wait + time.monotonic() - started)
         return charge
 
     def start_sync(self, *, model, input_tokens, cancel=None):
@@ -242,7 +246,9 @@ class _SpendBudget:
         check_cancel(cancel)
         charge = self._prepare(model, input_tokens)
         while (delay := self._reserve(charge, cancel)) is not None:
+            started = time.monotonic()
             wait_sync(delay, cancel)
+            charge = replace(charge, capacity_wait=charge.capacity_wait + time.monotonic() - started)
         return charge
 
     def _charge(self, charge):
@@ -257,6 +263,9 @@ class _SpendBudget:
             charge: Reservation returned for this budget.
             usage: Reported usage, or None when billing is unknown.
 
+        Returns:
+            Confirmed cost, or the estimate when billing is unknown.
+
         Raises:
             ReservationError: The reservation is foreign or settled.
             ValueError: The usage or price is invalid.
@@ -264,7 +273,8 @@ class _SpendBudget:
         with self._lock:
             capacity = self._charge(charge)
             if usage is None:
-                self._unresolved += charge.estimate_usd
+                cost = charge.estimate_usd
+                self._unresolved += cost
             else:
                 if not isinstance(usage, TokenUsage):
                     raise TypeError("usage must be TokenUsage or None.")
@@ -277,6 +287,7 @@ class _SpendBudget:
                 self._confirmed += cost
                 capacity.tokens = usage.input_tokens + usage.output_tokens
             del self._pending[charge]
+            return cost
 
     def release_call(self, *, charge):
         """Release a reservation before its transport attempt starts.

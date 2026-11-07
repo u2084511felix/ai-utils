@@ -86,6 +86,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ownership, cancellation, schema validation, and reported usage.
 - Add a separate paid OpenAI suite. Require the explicit `--openai-live` flag.
   Keep these checks outside normal tests and pre-commit.
+- Add attempt records to client replies, including failed replies. Report status,
+  error type, transport duration, retry delay, and capacity wait.
+- Return the settled amount from `finish_call`. Report confirmed cost and
+  unresolved estimates for each request, including all retry attempts.
+- Permit separate sync and async retry wait functions in `make_request_runner`.
 
 ### Fixed
 
@@ -100,3 +105,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   from applying a runtime instance check to the client policy field.
 - Use the public retry policy factory in tests and examples. Reject boolean
   retry counts and non-finite wait limits in the Pydantic policy model.
+- Create default SDK clients when a factory is called. Remove shared clients
+  from generator and embedding defaults. Permit imports without API keys.

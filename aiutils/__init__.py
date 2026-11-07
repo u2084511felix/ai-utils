@@ -10,7 +10,7 @@ from .budget import Reservation, SpendBudget, TokenUsage, make_budget
 from .clients import ClientReply, make_client
 from .control import Cancellation
 from .exceptions import CallCancelledError, ReservationError
-from .retries import RetryPolicy, make_retry_policy
+from .retries import AttemptRecord, RetryPolicy, make_retry_policy
 
 
 __all__ = [
@@ -31,5 +31,6 @@ __all__ = [
     "CallCancelledError",
     "ReservationError",
     "RetryPolicy",
+    "AttemptRecord",
     "make_retry_policy",
 ]

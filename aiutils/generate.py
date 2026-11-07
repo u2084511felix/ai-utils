@@ -234,25 +234,25 @@ class Generate(GPTModule):
 
 
 def make_generate(
-    client: Client = make_client(),
+    client: Client | None = None,
     logger: logging.Logger = logging.getLogger(__name__),
     **kwargs
 ):
-    """
-    Factory function to create a Generate instance.
+    """Create a text generator.
 
     Args:
-        client (Client): The client instance to use.
-        logger (logging.Logger): The logger instance to use.
-        **kwargs: Additional keyword arguments to set on the Generate instance.
+        client: Client to use, or None to create one.
+        logger: Request logger.
+        **kwargs: Generator settings.
 
     Returns:
-        Generate: An instance of the Generate class with the specified configuration.
+        The configured generator.
 
     Raises:
-        InitializationError: If the Generate instance could not be initialized successfully.
+        InitializationError: The generator could not be created.
     """
     try:
+        client = make_client() if client is None else client
         module = Generate(client=client, logger=logger)
         _ = [setattr(module, k, v) for k, v in kwargs.items()]
         return module

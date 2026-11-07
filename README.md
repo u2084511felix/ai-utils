@@ -54,6 +54,32 @@ An input estimate does not guarantee a strict final spend cap. A call can use
 more tokens than its estimate. See [the migration contract](MIGRATION.md) for
 capacity windows, reservations, failure billing, and cancellation.
 
+## Request records
+
+Each `ClientReply` has an `attempts` tuple. Each record has `status_code`,
+`error_type`, `duration`, `retry_delay`, and `capacity_wait`. Times are in seconds.
+The duration excludes capacity and retry waits. A status is `None` when the SDK
+does not supply it. The retry delay is `None` when no retry is permitted.
+Failed replies retain the records for all attempts.
+
+With a budget, `reply.cost_usd` gives the confirmed cost of all attempts in that
+request. `reply.unresolved_usd` gives the estimates for attempts without reported
+usage. These values exclude other requests that share the budget. Both values
+are zero when no budget is used. `budget.finish_call` returns the settled cost,
+or the retained estimate when usage is unknown.
+
+To control retry waits, supply async and sync functions to `make_request_runner`.
+Each function must accept seconds and an optional cancellation signal. Use a
+partial function to configure the client:
+
+```python
+from functools import partial
+from aiutils.retries import make_request_runner
+
+runner = partial(make_request_runner, wait=async_wait, wait_sync=sync_wait)
+client = make_client(budget=budget, runner_func=runner)
+```
+
 ## Structured output
 
 Use a named JSON Schema wrapper as a dictionary or JSON string:

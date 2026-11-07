@@ -2,6 +2,7 @@
 
 import math
 import random
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -15,8 +16,8 @@ from aiutils.exceptions import InitializationError
 from .budget import SpendBudget
 from .control import (
     Cancellation, 
-    wait, 
-    wait_sync, 
+    wait as control_wait,
+    wait_sync as control_sync,
     check_cancel, 
     check_finite_number, 
     check_non_negative_int
@@ -120,6 +121,25 @@ def _provider_delay(value, now):
     return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 
+@dataclass(frozen=True)
+class AttemptRecord:
+    """Result of one transport attempt.
+
+    Attributes:
+        status_code: HTTP status, or None when no status is available.
+        error_type: Error class name, or None for a successful attempt.
+        duration: Transport duration in seconds, excluding waits.
+        retry_delay: Selected retry delay, or None when no retry is permitted.
+        capacity_wait: Seconds spent waiting for token capacity.
+    """
+
+    status_code: int | None
+    error_type: str | None
+    duration: float
+    retry_delay: float | None
+    capacity_wait: float = 0.0
+
+
 class RequestRunner:
     """Apply one retry policy and budget to transport attempts."""
 
@@ -128,9 +148,28 @@ class RequestRunner:
         policy: RetryPolicy, 
         *, 
         budget: SpendBudget | None = None,
+        wait: Callable = control_wait,
+        wait_sync: Callable = control_sync,
     ):
+        if not callable(wait) or not callable(wait_sync):
+            raise TypeError("Retry wait functions must be callable.")
         self.policy = policy
         self.budget = budget
+        self._wait = wait
+        self._sync = wait_sync
+        self._attempts: list[AttemptRecord] = []
+        self.cost_usd = 0.0
+        self.unresolved_usd = 0.0
+
+    @property
+    def attempts(self) -> tuple[AttemptRecord, ...]:
+        """Return the attempt records for the current request."""
+        return tuple(self._attempts)
+
+    def _reset(self):
+        self._attempts.clear()
+        self.cost_usd = 0.0
+        self.unresolved_usd = 0.0
 
 
     def validate(self, input_tokens: int | None, cancel: Any):
@@ -160,6 +199,7 @@ class RequestRunner:
         Returns:
             The transport response.
         """
+        self._reset()
         self.validate(input_tokens, cancel)
         attempt = 0
         while True:
@@ -176,19 +216,18 @@ class RequestRunner:
                 if charge is not None and self.budget is not None:
                     self.budget.release_call(charge=charge)
                 raise
+            started = time.monotonic()
             try:
                 response = await operation()
             except BaseException as error:
-                if charge is not None:
-                    self._settle(charge, error, usage, failed=True)
-                if not isinstance(error, Exception):
-                    raise
-                delay = self.policy.delay(error, attempt)
+                duration = time.monotonic() - started
+                delay = self._failure(charge, error, usage, attempt, duration)
                 if delay is None:
                     raise
                 attempt += 1
-                await wait(delay, cancel)
+                await self._wait(delay, cancel)
                 continue
+            self._record(charge, response, time.monotonic() - started)
             self._settle(charge, response, usage)
             return response
 
@@ -205,6 +244,7 @@ class RequestRunner:
         Returns:
             The transport response.
         """
+        self._reset()
         self.validate(input_tokens, cancel)
         attempt = 0
         while True:
@@ -221,42 +261,80 @@ class RequestRunner:
                 if charge is not None and self.budget is not None:
                     self.budget.release_call(charge=charge)
                 raise
+            started = time.monotonic()
             try:
                 response = op()
             except BaseException as error:
-                if charge is not None:
-                    self._settle(charge, error, usage, failed=True)
-                if not isinstance(error, Exception):
-                    raise
-                delay = self.policy.delay(error, attempt)
+                duration = time.monotonic() - started
+                delay = self._failure(charge, error, usage, attempt, duration)
                 if delay is None:
                     raise
                 attempt += 1
-                wait_sync(delay, cancel)
+                self._sync(delay, cancel)
                 continue
+            self._record(charge, response, time.monotonic() - started)
             self._settle(charge, response, usage)
             return response
 
+    def _failure(self, charge, error, usage, attempt, duration):
+        delay = None
+        try:
+            self._settle(charge, error, usage, failed=True)
+            if isinstance(error, Exception):
+                delay = self.policy.delay(error, attempt)
+            return delay
+        finally:
+            self._record(charge, error, duration, delay)
+
+    def _record(self, charge, response, duration, delay=None):
+        status = getattr(response, "status_code", None)
+        self._attempts.append(AttemptRecord(
+            status_code=status,
+            error_type=type(response).__name__ if isinstance(response, BaseException) else None,
+            duration=duration,
+            retry_delay=delay,
+            capacity_wait=charge.capacity_wait if charge is not None else 0.0,
+        ))
+
     def _settle(self, charge, response, usage, *, failed=False):
-        if charge is None:
+        if charge is None or self.budget is None:
             return
         try:
             reported = usage(response)
-            if self.budget is not None:
-                self.budget.finish_call(charge=charge, usage=reported)
         except Exception:
-            if self.budget is not None:
-                self.budget.finish_call(charge=charge, usage=None)
+            self.unresolved_usd += self.budget.finish_call(charge=charge, usage=None)
             if not failed:
                 raise
+            return
+        cost = self.budget.finish_call(charge=charge, usage=reported)
+        if reported is None:
+            self.unresolved_usd += cost
+        else:
+            self.cost_usd += cost
 
 
 def make_request_runner(
     *,
     policy: RetryPolicy, 
     budget: SpendBudget | None = None,
+    wait: Callable = control_wait,
+    wait_sync: Callable = control_sync,
 ) -> RequestRunner:
+    """Create a request runner.
+
+    Args:
+        policy: Retry policy.
+        budget: Optional shared budget.
+        wait: Asynchronous retry wait function.
+        wait_sync: Synchronous retry wait function.
+
+    Returns:
+        A request runner with the selected wait functions.
+
+    Raises:
+        InitializationError: A wait function is not callable.
+    """
     try:
-        return RequestRunner(policy=policy, budget=budget)
+        return RequestRunner(policy=policy, budget=budget, wait=wait, wait_sync=wait_sync)
     except Exception as e:
         raise InitializationError("Failed to create RequestRunner.") from e
