@@ -16,6 +16,27 @@ class _GoogleModels:
 
 
 class _OpenAIModels:
+    gpt_6_3_astra = "gpt-6.3-astra"
+    gpt_6_2_astra = "gpt-6.2-astra"
+    gpt_6_2_sol = "gpt-6.2-sol"
+    gpt_6_1_sol = "gpt-6.1-sol"
+    gpt_6_1_terra = "gpt-6.1-terra"
+    gpt_6_astra = "gpt-6-astra"
+    gpt_6_sol = "gpt-6-sol"
+    gpt_6_luna = "gpt-6-luna"
+    gpt_5_6_sol = "gpt-5.6-sol"
+    gpt_5_6_terra = "gpt-5.6-terra"
+    gpt_5_6_luna = "gpt-5.6-luna"
+    gpt_5_5 = "gpt-5.5"
+    gpt_5_5_pro = "gpt-5.5-pro"
+    gpt_6_2_cyber = "gpt-6.2-cyber"
+    gpt_6_cyber = "gpt-6-cyber"
+    gpt_5_6_cyber = "gpt-5.6-cyber"
+    gpt_rosalind_research = "gpt-rosalind-research"
+    chat_latest = "chat-latest"
+    gpt_oss_120b = "gpt-oss-120b"
+    gpt_oss_20b = "gpt-oss-20b"
+
     #Reasoning token models:
     o3 = "o3"
     o3_pro = "o3-pro"
@@ -133,6 +154,7 @@ class EmbeddingModels(StrEnum):
 
 class ModerationModels(StrEnum):
     """Supported moderation models."""
+    omni_moderation_latest = "omni-moderation-latest"
     text_moderation_latest = "text-moderation-latest"
 
 
@@ -143,12 +165,27 @@ class VisionModels(StrEnum):
 
 class ImageModels(StrEnum):
     """Supported image models."""
+    gpt_image_2_6_sunburst = "gpt-image-2.6-sunburst"
+    gpt_image_2_6_flare = "gpt-image-2.6-flare"
+    gpt_image_2_5_sunburst = "gpt-image-2.5-sunburst"
+    gpt_image_2_5_flare = "gpt-image-2.5-flare"
     latest = "dalle-3"
     legacy = "dalle-2"
 
 
 class AudioModels(StrEnum):
     """Supported audio models."""
+    gpt_live_1_2 = "gpt-live-1.2"
+    gpt_live_1_1 = "gpt-live-1.1"
+    gpt_realtime_2_1 = "gpt-realtime-2.1"
+    gpt_realtime_2_1_mini = "gpt-realtime-2.1-mini"
+    gpt_realtime_1_5 = "gpt-realtime-1.5"
+    gpt_realtime_translate = "gpt-realtime-translate"
+    gpt_audio_1_5 = "gpt-audio-1.5"
+    gpt_transcribe = "gpt-transcribe"
+    gpt_live_transcribe = "gpt-live-transcribe"
+    gpt_realtime_whisper = "gpt-realtime-whisper"
+
     # Legacy / older audio models
     tts = "tts-1"
     tts_hd = "tts-1-hd"
