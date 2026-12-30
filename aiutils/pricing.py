@@ -1,32 +1,29 @@
 """Model token prices and currency conversion."""
+
 from enum import StrEnum
 from typing import TypedDict
 
-
-from pydantic import BaseModel, ConfigDict, NonNegativeFloat, Field, PositiveFloat
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, PositiveFloat
 
 from .control import check_finite_number, check_non_negative_int
-
-
-from .models import (
-    AudioModels as AM,
-    ImageModels as IM,
-    ModerationModels as MM,
-    TextModels as TM, 
-    ClassificationModels as CM
-)
-
+from .models import AudioModels as AM
+from .models import ClassificationModels as CM
+from .models import ImageModels as IM
+from .models import ModerationModels as MM
+from .models import TextModels as TM
 
 __PER_MILLION = 1_000_000
+
 
 class Currency(StrEnum):
     USD = "USD"
     GBP = "GBP"
     EUR = "EUR"
 
+
 # TODO: Update these rates when currency rates change.
 # NOTE: Last updated: 10/26/2026
-FX_RATES: dict[Currency, float] = {  
+FX_RATES: dict[Currency, float] = {
     Currency.USD: 1.0,
     Currency.GBP: 1.33,
     Currency.EUR: 1.12,
@@ -122,7 +119,11 @@ _PRICES_USD: dict[str, _Rates] = {
     TM.gpt_4_turbo_2024_04_09: {"input": 10.00, "cached_input": None, "output": 30.00},
     TM.gpt_4_0125_preview: {"input": 10.00, "cached_input": None, "output": 30.00},
     TM.gpt_4_1106_preview: {"input": 10.00, "cached_input": None, "output": 30.00},
-    TM.gpt_4_1106_vision_preview: {"input": 10.00, "cached_input": None, "output": 30.00},
+    TM.gpt_4_1106_vision_preview: {
+        "input": 10.00,
+        "cached_input": None,
+        "output": 30.00,
+    },
     TM.gpt_4_0613: {"input": 30.00, "cached_input": None, "output": 60.00},
     TM.gpt_4_0314: {"input": 30.00, "cached_input": None, "output": 60.00},
     TM.gpt_4_32k: {"input": 60.00, "cached_input": None, "output": 120.00},
@@ -145,9 +146,11 @@ def _scale_up(value):
     """Scale the value to avoid floating point errors."""
     return value * __PER_MILLION
 
+
 def _scale_down(value):
     """Scale the value back down after avoiding floating point errors."""
     return value / __PER_MILLION
+
 
 def _calc_price(tokens, rate) -> float:
     if tokens is None or rate is None:
@@ -167,6 +170,7 @@ class Price(BaseModel):
         output: Price of completion tokens.
         discount: The discount factor applied to the total cost.
     """
+
     model_config = ConfigDict(allow_inf_nan=False, frozen=True)
     input: NonNegativeFloat
     output: NonNegativeFloat
@@ -175,10 +179,10 @@ class Price(BaseModel):
     discount: PositiveFloat = 1
 
     def convert_currency(
-        self, 
+        self,
         *,
-        currency: str, 
-        fx_rates: dict[str, float] | dict[Currency, float] = FX_RATES
+        currency: str,
+        fx_rates: dict[str, float] | dict[Currency, float] = FX_RATES,
     ) -> "Price":
         """Convert the price to the specified currency."""
         curr = Currency(currency)
@@ -190,24 +194,23 @@ class Price(BaseModel):
         return Price(
             name=self.name,
             input=self.input / rate,
-            cached_input=None if self.cached_input is None else self.cached_input / rate,
+            cached_input=None
+            if self.cached_input is None
+            else self.cached_input / rate,
             output=self.output / rate,
             discount=self.discount,
         )
 
 
 PRICES: dict[str, Price] = {
-    model.lower(): Price(name=model, **price) 
-    for model, price in _PRICES_USD.items()
+    model.lower(): Price(name=model, **price) for model, price in _PRICES_USD.items()
 }
 
 LONG_CONTEXT_PRICES: dict[str, Price] = {
     model: Price(
         name=model,
         input=price.input * 2,
-        cached_input=(
-            None if price.cached_input is None else price.cached_input * 2
-        ),
+        cached_input=(None if price.cached_input is None else price.cached_input * 2),
         output=price.output * 1.5,
     )
     for model, price in PRICES.items()
@@ -253,12 +256,14 @@ def get_price(model: str, prices: dict[str, Price] = PRICES) -> Price:
     try:
         return prices[model.strip().lower()]
     except KeyError:
-        raise NotImplementedError(f"No token price is listed for model '{model}'.") from None
+        raise NotImplementedError(
+            f"No token price is listed for model '{model}'."
+        ) from None
 
 
 def calculate_token_cost(
-    model: str, 
-    input_tokens: int, 
+    model: str,
+    input_tokens: int,
     output_tokens: int = 0,
     cached_input_tokens: int = 0,
     currency: str = Currency.USD,
@@ -291,9 +296,9 @@ def calculate_token_cost(
     if cached_input_tokens and price.cached_input is None:
         raise ValueError(f"No cached input price is listed for model '{model}'.")
     total = (
-        _calc_price(input_tokens - cached_input_tokens, price.input) +
-        _calc_price(output_tokens, price.output) +
-        _calc_price(cached_input_tokens, price.cached_input)
+        _calc_price(input_tokens - cached_input_tokens, price.input)
+        + _calc_price(output_tokens, price.output)
+        + _calc_price(cached_input_tokens, price.cached_input)
     )
     total /= price.discount
     check_finite_number(total, "Token cost")
@@ -301,10 +306,10 @@ def calculate_token_cost(
 
 
 def convert_currency(
-    amount_usd: float, 
+    amount_usd: float,
     *,
-    currency: str, 
-    rates: dict[str, float] | dict[Currency, float] = FX_RATES
+    currency: str,
+    rates: dict[str, float] | dict[Currency, float] = FX_RATES,
 ) -> float:
     """Convert a US dollar amount into another currency.
 

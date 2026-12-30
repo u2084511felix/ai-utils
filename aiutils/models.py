@@ -1,4 +1,5 @@
 """Model availability for various AI vendors and their models."""
+
 from enum import StrEnum
 
 
@@ -37,7 +38,7 @@ class OpenAIModels(StrEnum):
     gpt_oss_120b = "gpt-oss-120b"
     gpt_oss_20b = "gpt-oss-20b"
 
-    #Reasoning token models:
+    # Reasoning token models:
     o3 = "o3"
     o3_pro = "o3-pro"
     gpt_5 = "gpt-5"
@@ -54,7 +55,7 @@ class OpenAIModels(StrEnum):
     o3_mini = "o3-mini"
     o4_mini = "o4-mini"
 
-    #Instruct models:
+    # Instruct models:
     gpt_3_5_turbo = "gpt-3.5-turbo"
     gpt_4 = "gpt-4"
     gpt_4_turbo = "gpt-4-turbo"
@@ -237,6 +238,7 @@ class EmbeddingModels(StrEnum):
     text-embedding-ada-002	   10,000,000	   61.0%   8192
 
     """
+
     LARGE = "text-embedding-3-large"
     SMALL = "text-embedding-3-small"
     LEGACY = "text-embedding-ada-002"
@@ -244,17 +246,20 @@ class EmbeddingModels(StrEnum):
 
 class ModerationModels(StrEnum):
     """Supported moderation models."""
+
     omni_moderation_latest = "omni-moderation-latest"
     text_moderation_latest = "text-moderation-latest"
 
 
 class VisionModels(StrEnum):
     """Supported vision models."""
+
     gpt_4_vision_preview = "gpt-4-vision-preview"
 
 
 class ImageModels(StrEnum):
     """Supported image models."""
+
     gpt_image_2_6_sunburst = "gpt-image-2.6-sunburst"
     gpt_image_2_6_flare = "gpt-image-2.6-flare"
     gpt_image_2_5_sunburst = "gpt-image-2.5-sunburst"
@@ -265,6 +270,7 @@ class ImageModels(StrEnum):
 
 class AudioModels(StrEnum):
     """Supported audio models."""
+
     gpt_live_1_2 = "gpt-live-1.2"
     gpt_live_1_1 = "gpt-live-1.1"
     gpt_realtime_2_1 = "gpt-realtime-2.1"
@@ -298,14 +304,12 @@ class AudioModels(StrEnum):
     gpt_realtime_mini = "gpt-realtime-mini"
 
 
-
-
 PEDANTIC_REASONING = [
     TextModels.gpt_5,
     TextModels.gpt_5_mini,
     TextModels.gpt_5_nano,
     TextModels.gemini_25_pro,
-    TextModels.gemini_3_pro
+    TextModels.gemini_3_pro,
 ]
 REASONING_MODELS = [
     TextModels.gemini_25_flash_lite,
@@ -318,7 +322,7 @@ REASONING_MODELS = [
     TextModels.o3mini,
     TextModels.o4mini,
     TextModels.gpt_5_1,
-    TextModels.gpt_5_2
+    TextModels.gpt_5_2,
 ]
 INSTRUCT_MODELS = [
     TextModels.gpt_3_5_turbo,
@@ -329,7 +333,7 @@ INSTRUCT_MODELS = [
     TextModels.gpt_4_5_preview,
     TextModels.gpt_4_1_2025_04_14,
     TextModels.gpt_4_1_mini_2025_04_14,
-    TextModels.gpt_4_1_nano_2025_04_14
+    TextModels.gpt_4_1_nano_2025_04_14,
 ]
 
 

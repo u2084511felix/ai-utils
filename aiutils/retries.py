@@ -3,36 +3,41 @@
 import math
 import random
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import Any, Callable, Protocol, Self
+from typing import Any, Protocol, Self
 
 from openai import APIConnectionError, APIStatusError
-from pydantic import BaseModel, ConfigDict, NonNegativeFloat, NonNegativeInt, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    NonNegativeFloat,
+    NonNegativeInt,
+    model_validator,
+)
 
 from aiutils.exceptions import InitializationError
 
 from .budget import SpendBudget
 from .control import (
-    Cancellation, 
-    wait as control_wait,
-    wait_sync as control_sync,
-    check_cancel, 
-    check_finite_number, 
-    check_non_negative_int
+    check_cancel,
+    check_finite_number,
+    check_non_negative_int,
 )
+from .control import wait as control_wait
+from .control import wait_sync as control_sync
 
 
 class RetryPolicy(Protocol):
-
     def delay(
-        self, 
-        error: Exception, 
-        attempt: int, 
-        *, 
+        self,
+        error: Exception,
+        attempt: int,
+        *,
         jitter: Callable[[], float] = random.random,
-        now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> float | None:
         """Get the delay before a permitted retry.
 
@@ -56,6 +61,7 @@ class _RetryPolicy(BaseModel):
         min_wait: Initial upper limit for a random delay in seconds.
         max_wait: Maximum delay in seconds. Longer provider delays stop retries.
     """
+
     model_config = ConfigDict(strict=True, allow_inf_nan=False)
 
     retries: NonNegativeInt = 2
@@ -65,20 +71,24 @@ class _RetryPolicy(BaseModel):
     @model_validator(mode="after")
     def _validate(self) -> Self:
         if self.min_wait > self.max_wait:
-            raise ValueError(f"min_wait cannot exceed max_wait, got min_wait={self.min_wait}, max_wait={self.max_wait}.")
+            raise ValueError(
+                f"min_wait cannot exceed max_wait, got min_wait={self.min_wait}, max_wait={self.max_wait}."
+            )
         return self
 
     def delay(
-        self, 
-        error: Exception, 
-        attempt: int, 
-        *, 
+        self,
+        error: Exception,
+        attempt: int,
+        *,
         jitter: Callable[[], float] = random.random,
-        now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> float | None:
 
         check_non_negative_int(attempt, "attempt")
-        transient = isinstance(error, (APIConnectionError, TimeoutError, ConnectionError))
+        transient = isinstance(
+            error, (APIConnectionError, TimeoutError, ConnectionError)
+        )
         if isinstance(error, APIStatusError):
             transient = error.status_code == 429 or 500 <= error.status_code < 600
         if not transient or attempt >= self.retries:
@@ -97,9 +107,7 @@ class _RetryPolicy(BaseModel):
 
 
 def make_retry_policy(
-    retries: int = 2,
-    min_wait: float = 0.25,
-    max_wait: float = 30.0
+    retries: int = 2, min_wait: float = 0.25, max_wait: float = 30.0
 ) -> RetryPolicy:
     try:
         return _RetryPolicy(retries=retries, min_wait=min_wait, max_wait=max_wait)
@@ -144,9 +152,9 @@ class RequestRunner:
     """Apply one retry policy and budget to transport attempts."""
 
     def __init__(
-        self, 
-        policy: RetryPolicy, 
-        *, 
+        self,
+        policy: RetryPolicy,
+        *,
         budget: SpendBudget | None = None,
         wait: Callable = control_wait,
         wait_sync: Callable = control_sync,
@@ -170,7 +178,6 @@ class RequestRunner:
         self._attempts.clear()
         self.cost_usd = 0.0
         self.unresolved_usd = 0.0
-
 
     def validate(self, input_tokens: int | None, cancel: Any):
         """Check cancellation and the input estimate before a request.
@@ -206,9 +213,7 @@ class RequestRunner:
             charge = None
             if self.budget is not None:
                 charge = await self.budget.start_call(
-                    model=model, 
-                    input_tokens=input_tokens, 
-                    cancel=cancel
+                    model=model, input_tokens=input_tokens, cancel=cancel
                 )
             try:
                 check_cancel(cancel)
@@ -251,9 +256,7 @@ class RequestRunner:
             charge = None
             if self.budget is not None:
                 charge = self.budget.start_sync(
-                    model=model, 
-                    input_tokens=input_tokens, 
-                    cancel=cancel
+                    model=model, input_tokens=input_tokens, cancel=cancel
                 )
             try:
                 check_cancel(cancel)
@@ -288,13 +291,17 @@ class RequestRunner:
 
     def _record(self, charge, response, duration, delay=None):
         status = getattr(response, "status_code", None)
-        self._attempts.append(AttemptRecord(
-            status_code=status,
-            error_type=type(response).__name__ if isinstance(response, BaseException) else None,
-            duration=duration,
-            retry_delay=delay,
-            capacity_wait=charge.capacity_wait if charge is not None else 0.0,
-        ))
+        self._attempts.append(
+            AttemptRecord(
+                status_code=status,
+                error_type=type(response).__name__
+                if isinstance(response, BaseException)
+                else None,
+                duration=duration,
+                retry_delay=delay,
+                capacity_wait=charge.capacity_wait if charge is not None else 0.0,
+            )
+        )
 
     def _settle(self, charge, response, usage, *, failed=False):
         if charge is None or self.budget is None:
@@ -315,7 +322,7 @@ class RequestRunner:
 
 def make_request_runner(
     *,
-    policy: RetryPolicy, 
+    policy: RetryPolicy,
     budget: SpendBudget | None = None,
     wait: Callable = control_wait,
     wait_sync: Callable = control_sync,
@@ -335,6 +342,8 @@ def make_request_runner(
         InitializationError: A wait function is not callable.
     """
     try:
-        return RequestRunner(policy=policy, budget=budget, wait=wait, wait_sync=wait_sync)
+        return RequestRunner(
+            policy=policy, budget=budget, wait=wait, wait_sync=wait_sync
+        )
     except Exception as e:
         raise InitializationError("Failed to create RequestRunner.") from e

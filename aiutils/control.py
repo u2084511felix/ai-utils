@@ -29,7 +29,7 @@ def check_cancel(cancel: Cancellation | None) -> None:
         raise CallCancelledError("The model call was cancelled.")
 
 
-def check_finite_number(value: float | int, name: str, *, minimum: float = 0) -> float | int:
+def check_finite_number(value: float, name: str, *, minimum: float = 0) -> float | int:
     """Check a finite numeric value against a lower limit.
 
     Args:
@@ -74,13 +74,13 @@ def check_non_negative_int(value: Any, name: str = "input_tokens") -> int:
             raise ValueError(f"{name} must be a nonnegative integer, got {value}.")
 
 
-def _check_wait_args(seconds: float | int, cancel: Cancellation | None = None) -> None:
+def _check_wait_args(seconds: float, cancel: Cancellation | None = None) -> None:
     check_finite_number(seconds, "seconds")
     if cancel is not None and not callable(getattr(cancel, "is_set", None)):
         raise ValueError("cancel must have an is_set() method if provided.")
 
 
-async def wait(seconds: float | int, cancel: Cancellation | None = None) -> None:
+async def wait(seconds: float, cancel: Cancellation | None = None) -> None:
     """Wait without blocking the event loop.
 
     Args:
@@ -98,7 +98,7 @@ async def wait(seconds: float | int, cancel: Cancellation | None = None) -> None
     check_cancel(cancel)
 
 
-def wait_sync(seconds: float | int, cancel: Cancellation | None = None) -> None:
+def wait_sync(seconds: float, cancel: Cancellation | None = None) -> None:
     """Wait in a synchronous caller.
 
     Args:

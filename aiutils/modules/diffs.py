@@ -1,5 +1,3 @@
-from pydantic import Field
-
 import json
 import os
 import posixpath
@@ -7,9 +5,10 @@ from difflib import SequenceMatcher
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
 
+from pydantic import Field
 
-from ..exceptions import ClientError, V4APatchError
 from ..clients import Client, ClientReply, make_client
+from ..exceptions import ClientError, V4APatchError
 from .gpt_module import GPTModule
 
 
@@ -38,7 +37,9 @@ def closest_path_stdlib(query: str, choices: list[str]) -> str | None:
     q_parent = str(qpp.parent)
 
     norm_choices = [(_norm(c), c) for c in choices]
-    same_name = [(nc, orig) for (nc, orig) in norm_choices if PurePosixPath(nc).name == q_name]
+    same_name = [
+        (nc, orig) for (nc, orig) in norm_choices if PurePosixPath(nc).name == q_name
+    ]
     candidates = same_name if same_name else norm_choices
 
     def ratio(a: str, b: str) -> float:
@@ -82,15 +83,13 @@ def _find_subsequence(haystack: list[str], needle: list[str], start: int) -> int
         return start
     n = len(needle)
     for idx in range(start, len(haystack) - n + 1):
-        if haystack[idx: idx + n] == needle:
+        if haystack[idx : idx + n] == needle:
             return idx
     return -1
 
 
 def apply_v4a_diff_text(
-    input_text: str, 
-    diff: str, 
-    mode: ApplyV4AMode = ApplyV4AMode.DEFAULT
+    input_text: str, diff: str, mode: ApplyV4AMode = ApplyV4AMode.DEFAULT
 ) -> str:
     """
     Apply a headerless V4A diff to input_text.
@@ -108,7 +107,9 @@ def apply_v4a_diff_text(
             if line.startswith("@@"):
                 continue
             if line == "":
-                raise V4APatchError("Invalid V4A create diff: empty line without '+' prefix.")
+                raise V4APatchError(
+                    "Invalid V4A create diff: empty line without '+' prefix."
+                )
             if not line.startswith("+"):
                 raise V4APatchError(
                     f"Invalid V4A create diff: expected '+' prefix, got {line[:80]!r}"
@@ -132,9 +133,13 @@ def apply_v4a_diff_text(
                 cur = []
             continue
         if line == "":
-            raise V4APatchError("Invalid V4A diff: encountered empty line without a prefix.")
+            raise V4APatchError(
+                "Invalid V4A diff: encountered empty line without a prefix."
+            )
         if line[0] not in (" ", "+", "-"):
-            raise V4APatchError(f"Invalid V4A diff prefix {line[0]!r} in line: {line[:80]!r}")
+            raise V4APatchError(
+                f"Invalid V4A diff prefix {line[0]!r} in line: {line[:80]!r}"
+            )
         cur.append(line)
 
     if cur:
@@ -212,11 +217,13 @@ def load_last_diffs():
         last_diffs = json.load(f)
     return last_diffs
 
+
 def save_last_diffs(last_diffs):
     cwd = Path.cwd()
     last_diffs_path = cwd / "last_diffs.json"
     with open(last_diffs_path, "w") as f:
         json.dump(last_diffs, f, indent=4)
+
 
 def save_diff(id, diff):
     cwd = Path.cwd()
@@ -226,11 +233,13 @@ def save_diff(id, diff):
     with open(diff_path, "w") as f:
         f.write(diff)
 
+
 def apply_patch(path, diff):
     file_path = Path(path)
     old = file_path.read_text(encoding="utf-8")
     new = apply_v4a_diff_text(old, diff)
     file_path.write_text(new, encoding="utf-8")
+
 
 def create_file(path: str, diff: str):
     file_path = Path(path)
@@ -238,6 +247,7 @@ def create_file(path: str, diff: str):
     new = apply_v4a_diff_text("", diff, mode=ApplyV4AMode.CREATE)
     file_path.write_text(new, encoding="utf-8")
     print(f"Created file: {path}")
+
 
 def delete_file(path: str):
     file_path = Path(path)
@@ -325,7 +335,7 @@ class Diffs(GPTModule):
 
     async def apply_diff(self, prompt, filepaths, verbose=False):
         response = await self.client.async_responses_create(
-            prompt, 
+            prompt,
             model=self.model,
             verbose=verbose,
             tools=self._tools["apply_patch"],
