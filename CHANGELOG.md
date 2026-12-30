@@ -1,6 +1,6 @@
 # Changelog
 
-Last Updated: 2026-12-30T03:25:32-08:00
+Last Updated: 2026-12-30T03:28:26-08:00
 
 Each release uses a commit hash and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
@@ -48,6 +48,12 @@ Each release uses a commit hash and the [Keep a Changelog](https://keepachangelo
   retry counts and non-finite wait limits in the Pydantic policy model.
 - Create default SDK clients when a factory is called. Remove shared clients
   from generator and embedding defaults. Permit imports without API keys.
+
+## [f255d32] - 2026-12-30
+
+### Fixed
+
+- Let mypy check model names and token rates. Keep all model aliases.
 
 ## [74b5f06] - 2026-12-30
 
