@@ -1,8 +1,61 @@
-from pydantic import ValidationError
 import pytest
+from pydantic import ValidationError
 
 from aiutils import pricing
-from aiutils.pricing import Currency, Price, calculate_token_cost, convert_currency, get_price
+from aiutils.pricing import (
+    Currency,
+    Price,
+    calculate_token_cost,
+    convert_currency,
+    get_price,
+)
+
+
+@pytest.mark.parametrize(
+    "model, prices, expected",
+    [
+        ("gpt-6.3-astra", pricing.PRICES, (8, 0.40, 40)),
+        ("gpt-5.5-pro", pricing.PRICES, (30, None, 180)),
+        ("omni-moderation-latest", pricing.PRICES, (0, None, 0)),
+        ("gpt-image-2.6-flare", pricing.PRICES, (8, 2, 30)),
+        ("gpt-image-2.6-flare", pricing.TEXT_PRICES, (5, 1.25, 0)),
+        ("gpt-realtime-2.1-mini", pricing.PRICES, (10, 0.30, 20)),
+        ("gpt-realtime-2.1-mini", pricing.TEXT_PRICES, (0.60, 0.06, 2.40)),
+        ("gpt-realtime-2.1-mini", pricing.IMAGE_PRICES, (0.80, 0.08, 0)),
+    ],
+)
+def test_openai_token_rates(model, prices, expected):
+    """GIVEN an OpenAI model and a token type.
+    WHEN the user requests the price.
+    THEN the rates agree with the published prices.
+    """
+    price = get_price(model, prices)
+    assert (price.input, price.cached_input, price.output) == expected
+
+
+@pytest.mark.parametrize(
+    "inputs, expected",
+    [(272_000, 1.456), (272_001, 2.892016)],
+)
+def test_astra_context_rates(inputs, expected):
+    """GIVEN an input count that includes cached tokens.
+    WHEN the user calculates the cost.
+    THEN the context length sets all token rates.
+    """
+    cost = calculate_token_cost("gpt-6.3-astra", inputs, 1_000, 100_000)
+    assert cost == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("model", ["gpt-live-1.2", "gpt-oss-20b"])
+def test_models_without_token_rates(model):
+    """GIVEN a model with no OpenAI token price.
+    WHEN the user requests a token price.
+    THEN the library reports that the price is unavailable.
+    """
+    with pytest.raises(NotImplementedError) as error:
+        get_price(model)
+    expected = NotImplementedError
+    assert error.type is expected
 
 
 @pytest.mark.parametrize("model", ["gpt-4o", " GPT-4O ", "GpT-4o"])
@@ -53,7 +106,7 @@ def test_custom_price_table(custom_price):
 
 @pytest.fixture
 def invalid_price(field, value):
-    values = dict(name="test", input=1, output=2, cached_input=None)
+    values = {"name": "test", "input": 1, "output": 2, "cached_input": None}
     values[field] = value
     return values
 

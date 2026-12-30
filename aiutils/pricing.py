@@ -1,5 +1,6 @@
 """Model token prices and currency conversion."""
 from enum import StrEnum
+from typing import TypedDict
 
 
 from pydantic import BaseModel, ConfigDict, NonNegativeFloat, Field, PositiveFloat
@@ -8,6 +9,9 @@ from .control import check_finite_number, check_non_negative_int
 
 
 from .models import (
+    AudioModels as AM,
+    ImageModels as IM,
+    ModerationModels as MM,
     TextModels as TM, 
     ClassificationModels as CM
 )
@@ -28,7 +32,69 @@ FX_RATES: dict[Currency, float] = {
     Currency.EUR: 1.12,
 }
 
-_PRICES_USD = {  # TODO: Update these prices when provider prices change.
+
+class _Rates(TypedDict):
+    input: float
+    cached_input: float | None
+    output: float
+
+
+# Standard USD rates per million tokens.
+# https://developers.openai.com/api/docs/pricing
+_TIERED_PRICES_USD: dict[str, _Rates] = {
+    TM.gpt_6_3_astra: {"input": 8, "cached_input": 0.40, "output": 40},
+    TM.gpt_6_2_astra: {"input": 8, "cached_input": 0.40, "output": 40},
+    TM.gpt_6_2_sol: {"input": 2, "cached_input": 0.10, "output": 10},
+    TM.gpt_6_1_sol: {"input": 2, "cached_input": 0.10, "output": 10},
+    TM.gpt_6_1_terra: {"input": 1, "cached_input": 0.05, "output": 5},
+    TM.gpt_6_astra: {"input": 10, "cached_input": 1.00, "output": 50},
+    TM.gpt_6_sol: {"input": 2, "cached_input": 0.20, "output": 10},
+    TM.gpt_6_luna: {"input": 0.10, "cached_input": 0.01, "output": 0.50},
+    TM.gpt_5_6_sol: {"input": 5, "cached_input": 0.50, "output": 30},
+    TM.gpt_5_6_terra: {"input": 2, "cached_input": 0.20, "output": 12},
+    TM.gpt_5_6_luna: {"input": 0.20, "cached_input": 0.02, "output": 1.20},
+    TM.gpt_5_5: {"input": 5, "cached_input": 0.50, "output": 30},
+    TM.gpt_5_5_pro: {"input": 30, "cached_input": None, "output": 180},
+    TM.gpt_6_2_cyber: {"input": 40, "cached_input": 2.00, "output": 200},
+    TM.gpt_6_cyber: {"input": 20, "cached_input": 2.00, "output": 100},
+}
+
+_IMAGE_MODELS = (
+    IM.gpt_image_2_6_sunburst,
+    IM.gpt_image_2_6_flare,
+    IM.gpt_image_2_5_sunburst,
+    IM.gpt_image_2_5_flare,
+)
+
+MINUTE_PRICES_USD = {
+    AM.gpt_live_1_2: {"audio": 0.05, "audio_video": 0.07, "standby": 0.02},
+    AM.gpt_live_1_1: {"audio": 0.05, "standby": 0.02},
+    AM.gpt_realtime_translate: {"audio": 0.034},
+    AM.gpt_live_transcribe: {"audio": 0.017},
+    AM.gpt_realtime_whisper: {"audio": 0.017},
+    AM.gpt_transcribe: {"audio": 0.0045},
+}
+
+# TODO: Update these prices when provider prices change.
+_PRICES_USD: dict[str, _Rates] = {
+    **_TIERED_PRICES_USD,
+    TM.gpt_5_6_cyber: {"input": 12.50, "cached_input": 1.25, "output": 75},
+    TM.gpt_rosalind_research: {
+        "input": 5,
+        "cached_input": 0.50,
+        "output": 25,
+    },
+    TM.chat_latest: {"input": 5, "cached_input": 0.50, "output": 30},
+    MM.omni_moderation_latest: {"input": 0, "cached_input": None, "output": 0},
+    # Use image tokens for image models and audio tokens for audio models.
+    **{
+        model: {"input": 8, "cached_input": 2.00, "output": 30}
+        for model in _IMAGE_MODELS
+    },
+    AM.gpt_realtime_2_1: {"input": 32, "cached_input": 0.40, "output": 64},
+    AM.gpt_realtime_2_1_mini: {"input": 10, "cached_input": 0.3, "output": 20},
+    AM.gpt_realtime_1_5: {"input": 32, "cached_input": 0.40, "output": 64},
+    AM.gpt_audio_1_5: {"input": 32, "cached_input": None, "output": 64},
     TM.gpt_5_2: {"input": 1.75, "cached_input": 0.175, "output": 14.0},
     TM.gpt_5_4: {"input": 2.50, "cached_input": 0.25, "output": 15.00},
     TM.gpt_5_4_mini: {"input": 0.75, "cached_input": 0.075, "output": 4.50},
@@ -135,6 +201,40 @@ PRICES: dict[str, Price] = {
     for model, price in _PRICES_USD.items()
 }
 
+LONG_CONTEXT_PRICES: dict[str, Price] = {
+    model: Price(
+        name=model,
+        input=price.input * 2,
+        cached_input=(
+            None if price.cached_input is None else price.cached_input * 2
+        ),
+        output=price.output * 1.5,
+    )
+    for model, price in PRICES.items()
+    if model in _TIERED_PRICES_USD
+}
+
+# Additional token rates for multimodal requests.
+TEXT_PRICES = {
+    model: Price(name=model, input=rate, cached_input=cached, output=output)
+    for model, (rate, cached, output) in {
+        **{model.value: (5.00, 1.25, 0.00) for model in _IMAGE_MODELS},
+        AM.gpt_realtime_2_1: (4.00, 0.40, 24.00),
+        AM.gpt_realtime_2_1_mini: (0.60, 0.06, 2.40),
+        AM.gpt_realtime_1_5: (4.00, 0.40, 16.00),
+        AM.gpt_audio_1_5: (2.50, None, 10.00),
+    }.items()
+}
+IMAGE_PRICES: dict[str, Price] = {
+    model: Price(name=model, input=rate, cached_input=cached, output=0)
+    for model, (rate, cached) in {
+        AM.gpt_realtime_2_1: (5.00, 0.50),
+        AM.gpt_realtime_2_1_mini: (0.80, 0.08),
+        AM.gpt_realtime_1_5: (5.00, 0.50),
+    }.items()
+}
+
+
 def get_price(model: str, prices: dict[str, Price] = PRICES) -> Price:
     """Look up a model price without case sensitivity.
 
@@ -186,6 +286,8 @@ def calculate_token_cost(
         raise ValueError("Cached input tokens cannot exceed input tokens.")
     curr = Currency(currency)
     price = get_price(model)
+    if input_tokens > 272_000 and price.name in LONG_CONTEXT_PRICES:
+        price = LONG_CONTEXT_PRICES[price.name]
     if cached_input_tokens and price.cached_input is None:
         raise ValueError(f"No cached input price is listed for model '{model}'.")
     total = (
