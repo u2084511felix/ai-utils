@@ -7,7 +7,6 @@ from copy import deepcopy
 from jsonschema import Draft7Validator, Draft202012Validator
 from pydantic import BaseModel
 
-
 _DIALECTS = {
     "https://json-schema.org/draft/2020-12/schema": Draft202012Validator,
     "http://json-schema.org/draft-07/schema#": Draft7Validator,
@@ -58,7 +57,9 @@ def validate_schema(schema: dict | str) -> dict:
     return wrapper
 
 
-def validate_model(schema: type[BaseModel] | str, module_name: str = "") -> type[BaseModel]:
+def validate_model(
+    schema: type[BaseModel] | str, module_name: str = ""
+) -> type[BaseModel]:
     """Validate a Pydantic class or a named class from a module.
 
     Args:
@@ -75,13 +76,23 @@ def validate_model(schema: type[BaseModel] | str, module_name: str = "") -> type
     if not isinstance(module_name, str):
         raise TypeError("module_name must be a string.")
     if module_name:
-        if not isinstance(module_name, str) or not isinstance(schema, str) or not schema.strip():
-            raise TypeError("Named Pydantic lookup requires a module name and a model name.")
+        if (
+            not isinstance(module_name, str)
+            or not isinstance(schema, str)
+            or not schema.strip()
+        ):
+            raise TypeError(
+                "Named Pydantic lookup requires a module name and a model name."
+            )
         try:
             schema = getattr(importlib.import_module(module_name), schema)
-        except (ImportError, AttributeError) as error:
-            raise ValueError(f"Cannot find Pydantic model: {error}") from error
-    if not isinstance(schema, type) or not issubclass(schema, BaseModel) or schema is BaseModel:
+        except (ImportError, AttributeError) as e:
+            raise ValueError(f"Cannot find Pydantic model: {e}") from e
+    if (
+        not isinstance(schema, type)
+        or not issubclass(schema, BaseModel)
+        or schema is BaseModel
+    ):
         raise TypeError("Pydantic input requires a Pydantic model class.")
     Draft202012Validator.check_schema(schema.model_json_schema())
     return schema

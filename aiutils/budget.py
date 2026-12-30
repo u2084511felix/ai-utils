@@ -1,20 +1,21 @@
 """Shared token capacity and model spend limits."""
 
+import time
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from threading import Lock
-import time
 from types import MappingProxyType
-from typing import Callable, Mapping, Protocol, Self
+from typing import Protocol, Self
 
-from pydantic import (
-    BaseModel,
-    ConfigDict, 
-    Field, 
-    model_validator,
-    NonNegativeInt
-)
+from pydantic import BaseModel, ConfigDict, NonNegativeInt, model_validator
+
 from .control import (
-    Cancellation, wait, wait_sync, check_cancel, check_finite_number, check_non_negative_int
+    Cancellation,
+    check_cancel,
+    check_finite_number,
+    check_non_negative_int,
+    wait,
+    wait_sync,
 )
 from .exceptions import BudgetExceededError, ReservationError
 from .pricing import calculate_token_cost, get_price
@@ -29,6 +30,7 @@ class TokenUsage(BaseModel):
         cached_input_tokens: Cached tokens within the input count.
         reasoning_tokens: Reasoning tokens within the output count.
     """
+
     model_config = ConfigDict(frozen=True, strict=True)
     input_tokens: NonNegativeInt = 0
     output_tokens: NonNegativeInt = 0
@@ -62,6 +64,7 @@ class Reservation:
         estimate_usd: Reserved input cost in US dollars.
         capacity_wait: Seconds spent waiting for token capacity.
     """
+
     model: str
     input_tokens: int
     estimate_usd: float
@@ -106,14 +109,15 @@ class SpendBudget(Protocol):
         """Return estimates retained for unknown billing."""
         ...
 
-
-    async def start_call(self, *, model: str, input_tokens: int,
-                         cancel: Cancellation | None = None) -> Reservation:
+    async def start_call(
+        self, *, model: str, input_tokens: int, cancel: Cancellation | None = None
+    ) -> Reservation:
         """Reserve capacity and input cost for an async call."""
         ...
 
-    def start_sync(self, *, model: str, input_tokens: int,
-                   cancel: Cancellation | None = None) -> Reservation:
+    def start_sync(
+        self, *, model: str, input_tokens: int, cancel: Cancellation | None = None
+    ) -> Reservation:
         """Reserve capacity and input cost for a sync call."""
         ...
 
@@ -168,7 +172,9 @@ class _SpendBudget:
     @property
     def estimated_usd(self):
         with self._lock:
-            return self._unresolved + sum(charge.estimate_usd for charge in self._pending)
+            return self._unresolved + sum(
+                charge.estimate_usd for charge in self._pending
+            )
 
     @property
     def unresolved_usd(self):
@@ -176,7 +182,11 @@ class _SpendBudget:
             return self._unresolved
 
     def _total(self):
-        return self._confirmed + self._unresolved + sum(charge.estimate_usd for charge in self._pending)
+        return (
+            self._confirmed
+            + self._unresolved
+            + sum(charge.estimate_usd for charge in self._pending)
+        )
 
     def _prepare(self, model, input_tokens):
         check_non_negative_int(input_tokens)
@@ -188,7 +198,9 @@ class _SpendBudget:
                 raise ValueError(f"No token limit is configured for model '{model}'.")
             if input_tokens > self._limits[model]:
                 raise ValueError("input_tokens exceeds the model window limit.")
-        return Reservation(model, input_tokens, calculate_token_cost(model, input_tokens))
+        return Reservation(
+            model, input_tokens, calculate_token_cost(model, input_tokens)
+        )
 
     def _reserve(self, charge, cancel):
         check_cancel(cancel)
@@ -201,8 +213,13 @@ class _SpendBudget:
                 used = sum(item.tokens for item in entries)
                 if used + charge.input_tokens > self._limits[charge.model]:
                     return min(0.05, min(item.expires for item in entries) - now)
-            if self._limit is not None and self._total() + charge.estimate_usd >= self._limit:
-                raise BudgetExceededError(f"Run spend limit of {self._limit:.2f} USD was reached.")
+            if (
+                self._limit is not None
+                and self._total() + charge.estimate_usd >= self._limit
+            ):
+                raise BudgetExceededError(
+                    f"Run spend limit of {self._limit:.2f} USD was reached."
+                )
             capacity = _Capacity(now + self._window, charge.input_tokens)
             self._pending[charge] = capacity
             if entries is not None:
@@ -229,7 +246,9 @@ class _SpendBudget:
         while (delay := self._reserve(charge, cancel)) is not None:
             started = time.monotonic()
             await wait(delay, cancel)
-            charge = replace(charge, capacity_wait=charge.capacity_wait + time.monotonic() - started)
+            charge = replace(
+                charge, capacity_wait=charge.capacity_wait + time.monotonic() - started
+            )
         return charge
 
     def start_sync(self, *, model, input_tokens, cancel=None):
@@ -248,12 +267,16 @@ class _SpendBudget:
         while (delay := self._reserve(charge, cancel)) is not None:
             started = time.monotonic()
             wait_sync(delay, cancel)
-            charge = replace(charge, capacity_wait=charge.capacity_wait + time.monotonic() - started)
+            charge = replace(
+                charge, capacity_wait=charge.capacity_wait + time.monotonic() - started
+            )
         return charge
 
     def _charge(self, charge):
         if not isinstance(charge, Reservation) or charge not in self._pending:
-            raise ReservationError("Reservation is foreign or has already been settled.")
+            raise ReservationError(
+                "Reservation is foreign or has already been settled."
+            )
         return self._pending[charge]
 
     def finish_call(self, *, charge, usage):
@@ -279,10 +302,10 @@ class _SpendBudget:
                 if not isinstance(usage, TokenUsage):
                     raise TypeError("usage must be TokenUsage or None.")
                 cost = calculate_token_cost(
-                    charge.model, 
+                    charge.model,
                     usage.input_tokens,
-                    usage.output_tokens, 
-                    usage.cached_input_tokens
+                    usage.output_tokens,
+                    usage.cached_input_tokens,
                 )
                 self._confirmed += cost
                 capacity.tokens = usage.input_tokens + usage.output_tokens
@@ -307,10 +330,10 @@ class _SpendBudget:
 
 
 def make_budget(
-    limit_usd: float | None = None, 
-    *, 
+    limit_usd: float | None = None,
+    *,
     token_limits: Mapping[str, int] | None = None,
-    window_seconds: float = 60, 
+    window_seconds: float = 60,
 ) -> SpendBudget:
     """Create a shared budget with optional per-model token limits.
 

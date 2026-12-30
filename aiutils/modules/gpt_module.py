@@ -1,6 +1,4 @@
-from dataclasses import dataclass, field
 from typing import Any
-
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -34,14 +32,14 @@ class GPTModule(BaseModel):
 
 def make_req_body(module: GPTModule) -> dict[str, Any]:
     ignored_attrs = [
-        'request_body',
-        'client',
-        'logger',
+        "request_body",
+        "client",
+        "logger",
     ]
     request_body = {}
     for attr in module.__dict__:
         value = getattr(module, attr)
-        if attr.startswith('_'):
+        if attr.startswith("_"):
             continue
         if attr in ignored_attrs or value is None:
             continue
@@ -49,4 +47,3 @@ def make_req_body(module: GPTModule) -> dict[str, Any]:
             continue
         request_body[attr] = value
     return request_body
-

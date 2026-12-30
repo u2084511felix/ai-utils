@@ -1,17 +1,11 @@
-
-
 class BudgetExceededError(RuntimeError):
     """The run cannot start another model call within its spend limit."""
+
 
 class ClientError(RuntimeError):
     """Raised when there is an error using a client."""
 
-    def __init__(
-        self, 
-        msg: str = "", 
-        *, 
-        e: Exception | None = None
-    ):
+    def __init__(self, msg: str = "", *, e: Exception | None = None):
         """Keep the provider failure details.
 
         Args:
@@ -32,9 +26,10 @@ class CallCancelledError(RuntimeError):
 class ReservationError(ValueError):
     """A reservation is invalid or has already been settled."""
 
+
 class InitializationError(RuntimeError):
     """Raised when there is an error during initialization."""
 
+
 class V4APatchError(RuntimeError):
     """Raised when there is an error applying a V4A patch."""
-

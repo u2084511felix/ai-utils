@@ -3,16 +3,17 @@ from typing import Any
 
 from pydantic import Field
 
-from ..clients import make_client, Client
-from .gpt_module import GPTModule
+from ..clients import Client, make_client
 from ..models import AudioModels
+from .gpt_module import GPTModule
 
 
 class SpeechMode(StrEnum):
     """High level presets for your audio pipeline."""
-    HIGH_QUALITY = "high_quality"   # gpt-4o-transcribe + gpt-4o-mini-tts
-    FAST = "fast"                   # gpt-4o-mini-transcribe + gpt-4o-mini-tts
-    LEGACY = "legacy"               # whisper-1 + tts-1
+
+    HIGH_QUALITY = "high_quality"  # gpt-4o-transcribe + gpt-4o-mini-tts
+    FAST = "fast"  # gpt-4o-mini-transcribe + gpt-4o-mini-tts
+    LEGACY = "legacy"  # whisper-1 + tts-1
 
 
 class SpeechIO(GPTModule):
@@ -80,17 +81,16 @@ class SpeechIO(GPTModule):
         **kwargs: Any,
     ) -> bytes:
         """Text → audio using the configured TTS model.
-        
+
         Args:
             text: The text to be converted to speech.
             voice: The voice to use for TTS. Defaults to the configured TTS voice.
             response_format: The audio format for the output. Defaults to the configured TTS format.
             **kwargs: Additional parameters to pass to the TTS model.
-        
+
         Returns:
             bytes: Raw audio bytes suitable for base64 encoding.
         """
-
 
         params = {
             "model": self.tts_model,

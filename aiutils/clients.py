@@ -2,20 +2,27 @@
 
 import logging
 import os
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from inspect import signature
-from typing import Any, Callable, TypeAlias
 from types import SimpleNamespace
+from typing import Any
 
-from openai import OpenAI, AsyncOpenAI
+from openai import AsyncOpenAI, OpenAI
 from pydantic import BaseModel, SkipValidation
 
 from .budget import SpendBudget, TokenUsage
 from .exceptions import BudgetExceededError, CallCancelledError, InitializationError
 from .models import Vendor
-from .retries import AttemptRecord, make_request_runner, RequestRunner, RetryPolicy, make_retry_policy
+from .retries import (
+    AttemptRecord,
+    RequestRunner,
+    RetryPolicy,
+    make_request_runner,
+    make_retry_policy,
+)
 from .schemas import validate_model, validate_schema
 
 
@@ -24,8 +31,8 @@ class InputType(StrEnum):
     PYDANTIC = "pydantic"
 
 
-ClientType: TypeAlias = type[OpenAI] | type[AsyncOpenAI]
-ClientInstance: TypeAlias = OpenAI | AsyncOpenAI
+type ClientType = type[OpenAI | AsyncOpenAI]
+type ClientInstance = OpenAI | AsyncOpenAI
 
 
 class EnvNames(StrEnum):
@@ -40,7 +47,9 @@ def _make_sdk(client_type, *, api_key, base_url=None):
     try:
         return client_type(api_key=api_key, base_url=base_url, max_retries=0)
     except Exception as error:
-        raise InitializationError(f"Failed to instantiate client type: {error}") from error
+        raise InitializationError(
+            f"Failed to instantiate client type: {error}"
+        ) from error
 
 
 def _vendor_kwargs(vendor):
@@ -48,14 +57,17 @@ def _vendor_kwargs(vendor):
         case Vendor.OPENAI:
             key, url = EnvNames.OPENAI_API_KEY, None
         case Vendor.GOOGLE:
-            key, url = EnvNames.GEMINI_API_KEY, "https://generativelanguage.googleapis.com/v1beta/openai/"
+            key, url = (
+                EnvNames.GEMINI_API_KEY,
+                "https://generativelanguage.googleapis.com/v1beta/openai/",
+            )
         case Vendor.BRAVE:
             key, url = EnvNames.BRAVE_API_KEY, "https://api.search.brave.com/res/v1"
         case _:
             raise ValueError(f"Unsupported vendor: {vendor}")
     value = os.getenv(key)
     if not value:
-        raise EnvironmentError(f"API key for {vendor} not found in environment.")
+        raise OSError(f"API key for {vendor} not found in environment.")
     return {"api_key": value, "base_url": url}
 
 
@@ -107,12 +119,14 @@ class ClientReply:
         if self.error is None and not isinstance(self.usage, TokenUsage):
             raise ValueError("Successful replies require explicit TokenUsage.")
 
+
 _USAGE_ATTRS = (
-    "input_tokens_details", 
-    "prompt_tokens_details", 
-    "output_tokens_details", 
-    "completion_tokens_details"
+    "input_tokens_details",
+    "prompt_tokens_details",
+    "output_tokens_details",
+    "completion_tokens_details",
 )
+
 
 def _get_usage(response) -> TokenUsage | None:
     usage = getattr(response, "usage", None)
@@ -142,13 +156,27 @@ def _get_usage(response) -> TokenUsage | None:
         raise RuntimeError("The model provider did not report token usage.")
     responses = hasattr(usage, "input_tokens")
     embedding = hasattr(response, "data")
-    details = getattr(usage, "output_tokens_details" if responses else "completion_tokens_details", None)
-    input_details = getattr(usage, "input_tokens_details" if responses else "prompt_tokens_details", None)
+    details = getattr(
+        usage,
+        "output_tokens_details" if responses else "completion_tokens_details",
+        None,
+    )
+    input_details = getattr(
+        usage, "input_tokens_details" if responses else "prompt_tokens_details", None
+    )
     return TokenUsage(
         input_tokens=usage.input_tokens if responses else usage.prompt_tokens,
-        output_tokens=0 if embedding else usage.output_tokens if responses else usage.completion_tokens,
-        cached_input_tokens=(getattr(input_details, "cached_tokens", 0) or 0) if input_details is not None else 0,
-        reasoning_tokens=(getattr(details, "reasoning_tokens", 0) or 0) if details is not None else 0,
+        output_tokens=0
+        if embedding
+        else usage.output_tokens
+        if responses
+        else usage.completion_tokens,
+        cached_input_tokens=(getattr(input_details, "cached_tokens", 0) or 0)
+        if input_details is not None
+        else 0,
+        reasoning_tokens=(getattr(details, "reasoning_tokens", 0) or 0)
+        if details is not None
+        else 0,
     )
 
 
@@ -160,17 +188,36 @@ def _parse_response(response):
     if hasattr(response, "output"):
         content = getattr(response, "output_text", "")
         if not content:
-            content = [item for item in response.output if getattr(item, "type", None) == "function_call"] or ""
-        return ClientReply(content=content, usage=_get_usage(response), response=response,
-                           parsed=getattr(response, "output_parsed", None))
+            content = [
+                item
+                for item in response.output
+                if getattr(item, "type", None) == "function_call"
+            ] or ""
+        return ClientReply(
+            content=content,
+            usage=_get_usage(response),
+            response=response,
+            parsed=getattr(response, "output_parsed", None),
+        )
     choices = getattr(response, "choices", None)
     if not choices:
-        return ClientReply(error=RuntimeError("No choices returned from the model."), response=response)
+        return ClientReply(
+            error=RuntimeError("No choices returned from the model."), response=response
+        )
     message = choices[0].message
     content = message.tool_calls or message.content
-    error = RuntimeError("The model provider returned no content.") if content is None else None
-    return ClientReply(content=content or "", usage=_get_usage(response), error=error,
-                       response=response, parsed=getattr(message, "parsed", None))
+    error = (
+        RuntimeError("The model provider returned no content.")
+        if content is None
+        else None
+    )
+    return ClientReply(
+        content=content or "",
+        usage=_get_usage(response),
+        error=error,
+        response=response,
+        parsed=getattr(message, "parsed", None),
+    )
 
 
 @dataclass
@@ -186,6 +233,7 @@ class Client:
         budget: Optional shared budget.
         runner_func: Factory for request runners.
     """
+
     async_client: ClientInstance
     client: ClientInstance
     vendor: Vendor = Vendor.OPENAI
@@ -193,7 +241,6 @@ class Client:
     retry_policy: SkipValidation[RetryPolicy] = field(default_factory=make_retry_policy)
     budget: SkipValidation[SpendBudget] | None = None
     runner_func: Callable[..., RequestRunner] = make_request_runner
-
 
     def set_vendor(self, vendor: str):
         """Select a provider and replace this client's transports.
@@ -226,7 +273,6 @@ class Client:
         )
         return runner
 
-
     def _request(self, operation, params, input_tokens, cancel, verbose):
         params = deepcopy(params)
         _validate_request(operation, params)
@@ -234,16 +280,16 @@ class Client:
         runner.validate(input_tokens, cancel)
         try:
             response = runner.run_sync(
-                lambda: operation(**params), 
+                lambda: operation(**params),
                 model=params.get("model"),
-                input_tokens=input_tokens, 
-                cancel=cancel, 
-                usage=_get_usage
+                input_tokens=input_tokens,
+                cancel=cancel,
+                usage=_get_usage,
             )
         except (BudgetExceededError, CallCancelledError):
             raise
-        except Exception as error:
-            return self._reply(ClientReply(error=error), runner)
+        except Exception as e:
+            return self._reply(ClientReply(error=e), runner)
         if verbose:
             self.logger.debug(response.model_dump() if "input" in params else response)
         return self._reply(_parse_response(response), runner)
@@ -255,48 +301,91 @@ class Client:
         runner.validate(input_tokens, cancel)
         try:
             response = await runner.run(
-                lambda: operation(**params), 
+                lambda: operation(**params),
                 model=params.get("model"),
-                input_tokens=input_tokens, 
-                cancel=cancel, 
-                usage=_get_usage
+                input_tokens=input_tokens,
+                cancel=cancel,
+                usage=_get_usage,
             )
         except (BudgetExceededError, CallCancelledError):
             raise
-        except Exception as error:
-            return self._reply(ClientReply(error=error), runner)
+        except Exception as e:
+            return self._reply(ClientReply(error=e), runner)
         if verbose:
             self.logger.debug(response.model_dump() if "input" in params else response)
         return self._reply(_parse_response(response), runner)
 
     def _reply(self, reply, runner):
-        return replace(reply, attempts=runner.attempts, cost_usd=runner.cost_usd,
-                       unresolved_usd=runner.unresolved_usd)
+        return replace(
+            reply,
+            attempts=runner.attempts,
+            cost_usd=runner.cost_usd,
+            unresolved_usd=runner.unresolved_usd,
+        )
 
-
-    def responses_create(self, prompt=None, *, model, tools=None, verbose=False,
-                         input_tokens=None, cancel=None, **kwargs):
+    def responses_create(
+        self,
+        prompt=None,
+        *,
+        model,
+        tools=None,
+        verbose=False,
+        input_tokens=None,
+        cancel=None,
+        **kwargs,
+    ):
         """Request a Responses reply with optional accounting and cancellation."""
         params = _response_params(prompt, model, tools, kwargs)
-        return self._request(self.client.responses.create, params, input_tokens, cancel, verbose)
+        return self._request(
+            self.client.responses.create, params, input_tokens, cancel, verbose
+        )
 
-    async def async_responses_create(self, prompt=None, *, model, tools=None, verbose=False,
-                                     input_tokens=None, cancel=None, **kwargs):
+    async def async_responses_create(
+        self,
+        prompt=None,
+        *,
+        model,
+        tools=None,
+        verbose=False,
+        input_tokens=None,
+        cancel=None,
+        **kwargs,
+    ):
         """Request an asynchronous Responses reply."""
         params = _response_params(prompt, model, tools, kwargs)
-        return await self._arequest(self.async_client.responses.create, params, input_tokens, cancel, verbose)
+        return await self._arequest(
+            self.async_client.responses.create, params, input_tokens, cancel, verbose
+        )
 
-    def chat_completions_body(self, params, verbose=False, input_type=InputType.JSON, *,
-                              input_tokens=None, cancel=None):
+    def chat_completions_body(
+        self,
+        params,
+        verbose=False,
+        input_type=InputType.JSON,
+        *,
+        input_tokens=None,
+        cancel=None,
+    ):
         """Request chat output through the create or parsing API."""
         kind = InputType(input_type)
         if kind == InputType.PYDANTIC:
             _validate_parse(params)
-        operation = self.client.chat.completions.parse if kind == InputType.PYDANTIC else self.client.chat.completions.create
+        operation = (
+            self.client.chat.completions.parse
+            if kind == InputType.PYDANTIC
+            else self.client.chat.completions.create
+        )
         return self._request(operation, params, input_tokens, cancel, verbose)
 
-    async def async_chat_completions_body(self, params, verbose=False, input_type=InputType.JSON, *,
-                                          input_tokens=None, cancel=None):
+    async def async_chat_completions_body(
+        self,
+        params,
+        verbose=False,
+        input_type=InputType.JSON,
+        *,
+        input_tokens=None,
+        cancel=None,
+    ):
         """Request asynchronous chat output through the create or parsing API."""
         kind = InputType(input_type)
         if kind == InputType.PYDANTIC:
@@ -306,29 +395,57 @@ class Client:
             op = self.async_client.chat.completions.create
         return await self._arequest(op, params, input_tokens, cancel, verbose)
 
-    def chat_completions(self, params, verbose=False, *, input_tokens=None, cancel=None):
+    def chat_completions(
+        self, params, verbose=False, *, input_tokens=None, cancel=None
+    ):
         """Request chat output with per-attempt accounting."""
-        return self._request(self.client.chat.completions.create, params, input_tokens, cancel, verbose)
-
-    async def async_chat_completions(self, params, verbose=False, *, input_tokens=None, cancel=None):
-        """Request asynchronous chat output with per-attempt accounting."""
-        return await self._arequest(
-            self.async_client.chat.completions.create, 
-            params, input_tokens, cancel, verbose
+        return self._request(
+            self.client.chat.completions.create, params, input_tokens, cancel, verbose
         )
 
-    async def make_embeddings(self, input, model, encoding_format, dimensions, *, input_tokens=None, cancel=None):
+    async def async_chat_completions(
+        self, params, verbose=False, *, input_tokens=None, cancel=None
+    ):
+        """Request asynchronous chat output with per-attempt accounting."""
+        return await self._arequest(
+            self.async_client.chat.completions.create,
+            params,
+            input_tokens,
+            cancel,
+            verbose,
+        )
+
+    async def make_embeddings(
+        self,
+        input,
+        model,
+        encoding_format,
+        dimensions,
+        *,
+        input_tokens=None,
+        cancel=None,
+    ):
         """Request an embedding with the client retry policy."""
-        params = dict(input=input, model=model, encoding_format=encoding_format, dimensions=dimensions)
+        params = {
+            "input": input,
+            "model": model,
+            "encoding_format": encoding_format,
+            "dimensions": dimensions,
+        }
         runner = self._runner()
         runner.validate(input_tokens, cancel)
         try:
-            response = await runner.run(lambda: self.async_client.embeddings.create(**params), model=model,
-                                        input_tokens=input_tokens, cancel=cancel, usage=_get_usage)
+            response = await runner.run(
+                lambda: self.async_client.embeddings.create(**params),
+                model=model,
+                input_tokens=input_tokens,
+                cancel=cancel,
+                usage=_get_usage,
+            )
         except (BudgetExceededError, CallCancelledError):
             raise
-        except Exception as error:
-            return error
+        except Exception as e:
+            return e
         _get_usage(response)
         return response.data[0].embedding
 
@@ -348,7 +465,10 @@ def _validate_request(operation, params):
     response_format = params.get("response_format")
     if isinstance(response_format, type):
         validate_model(response_format)
-    elif isinstance(response_format, dict) and response_format.get("type") == "json_schema":
+    elif (
+        isinstance(response_format, dict)
+        and response_format.get("type") == "json_schema"
+    ):
         validate_schema(response_format.get("json_schema"))
 
 
@@ -363,13 +483,13 @@ def _validate_parse(params):
 
 
 def make_client(
-    vendor: str | Vendor = Vendor.OPENAI, 
+    vendor: str | Vendor = Vendor.OPENAI,
     client: ClientInstance | None = None,
     async_client: ClientInstance | None = None,
-    logger: logging.Logger = logging.getLogger(__name__), 
-    runner_func = make_request_runner,
+    logger: logging.Logger = logging.getLogger(__name__),
+    runner_func=make_request_runner,
     retry_policy: dict | RetryPolicy = make_retry_policy(),
-    budget: SpendBudget | None = None, 
+    budget: SpendBudget | None = None,
 ) -> Client:
     """Create a client with one retry owner and an optional shared budget.
 
@@ -399,7 +519,9 @@ def make_client(
         try:
             retry_policy = make_retry_policy(**retry_policy)
         except Exception as e:
-            raise ValueError(f"Failed to create retry policy from dictionary: {e}") from e
+            raise ValueError(
+                f"Failed to create retry policy from dictionary: {e}"
+            ) from e
 
     if client is None:
         client = _make_sdk(OpenAI, **_vendor_kwargs(vendor))
@@ -409,11 +531,13 @@ def make_client(
         return Client(
             client=client,
             async_client=async_client,
-            vendor=vendor, 
+            vendor=vendor,
             logger=logger,
             retry_policy=retry_policy,
-            budget=budget, 
+            budget=budget,
             runner_func=runner_func,
         )
-    except RuntimeError as error:
-        raise InitializationError(f"Failed to make client for vendor {vendor}: {error}") from error
+    except RuntimeError as e:
+        raise InitializationError(
+            f"Failed to make client for vendor {vendor}: {e}"
+        ) from e

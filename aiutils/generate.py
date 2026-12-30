@@ -1,22 +1,20 @@
 import logging
 
-
 from pydantic import BaseModel, Field
 
-
+from .clients import Client, ClientReply, InputType, make_client
+from .control import Cancellation, check_cancel, check_non_negative_int
 from .exceptions import ClientError, InitializationError
 from .models import (
-    TextModels,
-    OpenAIModels,
-    GoogleModels,
-    REASONING_MODELS,
     PEDANTIC_REASONING,
-    Vendor
+    REASONING_MODELS,
+    GoogleModels,
+    OpenAIModels,
+    TextModels,
+    Vendor,
 )
 from .modules.gpt_module import GPTModule, make_req_body
-from .clients import make_client, Client, ClientReply, InputType
-from .control import Cancellation, check_cancel, check_non_negative_int
-from .schemas import validate_schema, validate_model
+from .schemas import validate_model, validate_schema
 
 
 def _check_model(model, vendor):
@@ -33,15 +31,11 @@ def _check_model(model, vendor):
 
 class Generate(GPTModule):
     """ChatGPT-based text generation module."""
+
     client: Client = Field(default_factory=make_client)
     logger: logging.Logger = logging.getLogger(__name__)
 
-
-    def _set_reasoning(
-        self,
-        reasoning_effort,
-        temperature=None
-    ):
+    def _set_reasoning(self, reasoning_effort, temperature=None):
         if self.model in REASONING_MODELS:
             self.temperature = 1
             if reasoning_effort == "default":
@@ -58,7 +52,6 @@ class Generate(GPTModule):
             self.reasoning_effort = None
             self.temperature = temperature or 0
 
-
     async def generate(
         self,
         *,
@@ -69,7 +62,7 @@ class Generate(GPTModule):
         chat: bool = True,
         reasoning_effort: str = "default",
         input_tokens: int | None = None,
-        cancel: Cancellation | None = None
+        cancel: Cancellation | None = None,
     ) -> ClientReply:
         """
         Generate a text response from an LLM.
@@ -110,13 +103,16 @@ class Generate(GPTModule):
         self.request_body = make_req_body(self)
 
         if chat:
-            response = await self.client.async_chat_completions(self.request_body, **options)
+            response = await self.client.async_chat_completions(
+                self.request_body, **options
+            )
         else:
-            response = await self.client.async_chat_completions_body(self.request_body, **options)
+            response = await self.client.async_chat_completions_body(
+                self.request_body, **options
+            )
         if response.error:
             raise ClientError(e=response.error) from response.error
         return response
-
 
     async def continued_response(
         self,
@@ -124,7 +120,7 @@ class Generate(GPTModule):
         assistant_response: str,
         prompt: str,
         input_tokens: int | None = None,
-        cancel: Cancellation | None = None
+        cancel: Cancellation | None = None,
     ) -> ClientReply:
         """Continue an existing conversation.
 
@@ -150,11 +146,12 @@ class Generate(GPTModule):
         self.messages.append({"role": "assistant", "content": assistant_response})
         self.messages.append({"role": "user", "content": prompt})
         self.request_body = make_req_body(self)
-        response = await self.client.async_chat_completions(self.request_body, **options)
+        response = await self.client.async_chat_completions(
+            self.request_body, **options
+        )
         if response.error:
             raise ClientError(e=response.error) from response.error
         return response
-
 
     async def structured_output(
         self,
@@ -163,13 +160,13 @@ class Generate(GPTModule):
         prompt: str,
         schema: dict | str | type[BaseModel] | None = None,
         input_type: str | InputType = InputType.JSON,
-        module_name: str = '',
+        module_name: str = "",
         model: str = TextModels.gpt_5_2,
         reasoning_effort: str = "default",
         assistant_response: str | None = None,
         debug: bool = False,
         input_tokens: int | None = None,
-        cancel: Cancellation | None = None
+        cancel: Cancellation | None = None,
     ) -> ClientReply:
         """
         Generates structured output based on the provided system message, user prompt, and schema.
@@ -204,8 +201,11 @@ class Generate(GPTModule):
         options = _call_options(self.client, input_tokens, cancel)
         model = _check_model(model, self.client.vendor)
         input_type = InputType(input_type)
-        response_format = ({"type": "json_schema", "json_schema": validate_schema(schema)}
-                           if input_type == InputType.JSON else validate_model(schema, module_name))
+        response_format = (
+            {"type": "json_schema", "json_schema": validate_schema(schema)}
+            if input_type == InputType.JSON
+            else validate_model(schema, module_name)
+        )
         self.model = model
 
         self._set_reasoning(reasoning_effort)
@@ -221,12 +221,16 @@ class Generate(GPTModule):
         self.response_format = response_format
         self.request_body = make_req_body(self)
         response = await self.client.async_chat_completions_body(
-            self.request_body, input_type=input_type, **options,
+            self.request_body,
+            input_type=input_type,
+            **options,
         )
 
         if debug == True:
             if assistant_response is not None:
-                self.logger.debug("Running stateful structured output with previous assistant response in context.")
+                self.logger.debug(
+                    "Running stateful structured output with previous assistant response in context."
+                )
             self.logger.debug(response)
         if response.error:
             raise ClientError(e=response.error) from response.error
@@ -236,7 +240,7 @@ class Generate(GPTModule):
 def make_generate(
     client: Client | None = None,
     logger: logging.Logger = logging.getLogger(__name__),
-    **kwargs
+    **kwargs,
 ):
     """Create a text generator.
 

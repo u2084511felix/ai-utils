@@ -4,22 +4,15 @@ import json
 import os
 import subprocess
 
-
 from ..clients import make_async_openai_client, make_client
 from ..exceptions import ClientError
-from .function_call import FunctionCall
 from ..generate import make_generate
 from ..models import Vendor
+from .function_call import FunctionCall
 
 
 def run_script_action(action):
-    subprocess.run(
-        action, 
-        shell=True,
-        check=True,
-        text=True, 
-        capture_output=True
-    )
+    subprocess.run(action, shell=True, check=True, text=True, capture_output=True)
 
 
 def get_caller_script_dir():
@@ -49,7 +42,7 @@ def save_json_file(data, file_name):
 async def legacy_structured_output(prompt, schema, system_msg="default") -> str:
     """Returns a JSON string"""
 
-    if (system_msg == "default"):
+    if system_msg == "default":
         system_msg = "Supply the function variables for the given function according to the instruction."
 
     else:
@@ -60,16 +53,15 @@ async def legacy_structured_output(prompt, schema, system_msg="default") -> str:
 
     function_name = new_schema.get("name")
     LegacyStructuredOutput.tool_choice = {
-        "type": "function", "function": {"name": function_name}}
+        "type": "function",
+        "function": {"name": function_name},
+    }
 
-    LegacyStructuredOutput.tools = [
-        {
-            "type": "function",
-            "function": new_schema
-        }
-    ]
+    LegacyStructuredOutput.tools = [{"type": "function", "function": new_schema}]
 
-    client_reply = await LegacyStructuredOutput.function_call_legacy_structured_output(system_msg, prompt)
+    client_reply = await LegacyStructuredOutput.function_call_legacy_structured_output(
+        system_msg, prompt
+    )
     if client_reply.error:
         raise ClientError(e=client_reply.error) from client_reply.error
     if client_reply.response is None:
@@ -77,20 +69,22 @@ async def legacy_structured_output(prompt, schema, system_msg="default") -> str:
 
     client_reply = client_reply.content[0].function.arguments
     output_json = json.loads(client_reply)
-    
-    #save_json_file(output_json, "finaloutput.json")
-    
+
+    # save_json_file(output_json, "finaloutput.json")
+
     return client_reply
 
 
-async def generate_legacy_structured_output_schema(json_object, system_msg="default") -> str:
+async def generate_legacy_structured_output_schema(
+    json_object, system_msg="default"
+) -> str:
     """Returns a JSON string"""
 
     transform_prompt = "Transform this JSON object: " + str(json_object)
     SchemaGenerator = FunctionCall()
 
     if system_msg == "default":
-        sys_msg = f"""Generate a JSON schema for the given instruction converting from an existing data model outline, using the function."""
+        sys_msg = """Generate a JSON schema for the given instruction converting from an existing data model outline, using the function."""
 
     else:
         sys_msg = system_msg
@@ -106,47 +100,45 @@ async def generate_legacy_structured_output_schema(json_object, system_msg="defa
                     "properties": {
                         "name": {
                             "type": "string",
-                            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
                         },
-                        "description": {
-                            "type": "string"
-                        },
+                        "description": {"type": "string"},
                         "parameters": {
                             "oneOf": [
                                 {
                                     "type": "object",
                                     "properties": {
-                                        "type": {
-                                            "type": "string"
-                                        },
+                                        "type": {"type": "string"},
                                         "properties": {
                                             "type": "object",
                                             "enum": [],
-                                            "additionalProperties": False
+                                            "additionalProperties": False,
                                         },
                                         "required": {
                                             "type": "array",
-                                            "items": {
-                                                "type": "string"
-                                            }
-                                        }
+                                            "items": {"type": "string"},
+                                        },
                                     },
                                     "required": ["type", "properties", "required"],
-                                    "additionalProperties": False
+                                    "additionalProperties": False,
                                 }
                             ]
-                        }
+                        },
                     },
-                    "required": ["name", "description", "parameters"]
-                }
-            }
+                    "required": ["name", "description", "parameters"],
+                },
+            },
         }
     ]
 
     SchemaGenerator.tool_choice = {
-        "type": "function", "function": {"name": "Tool_Schema"}}
+        "type": "function",
+        "function": {"name": "Tool_Schema"},
+    }
 
-    client_reply = await SchemaGenerator.function_call_legacy_structured_output(sys_msg, transform_prompt)
+    client_reply = await SchemaGenerator.function_call_legacy_structured_output(
+        sys_msg, transform_prompt
+    )
 
     if client_reply.error:
         raise ClientError(e=client_reply.error) from client_reply.error
@@ -167,7 +159,7 @@ async def generate_structured_output_schema(json_object, system_msg="default") -
     SchemaGenerator = FunctionCall()
 
     if system_msg == "default":
-        sys_msg = f"""Generate a JSON schema for the given instruction converting from an existing data model outline, using the function."""
+        sys_msg = """Generate a JSON schema for the given instruction converting from an existing data model outline, using the function."""
 
     else:
         sys_msg = system_msg
@@ -183,11 +175,9 @@ async def generate_structured_output_schema(json_object, system_msg="default") -
                     "properties": {
                         "name": {
                             "type": "string",
-                            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
                         },
-                        "description": {
-                            "type": "string"
-                        },
+                        "description": {"type": "string"},
                         "schema": {
                             "type": "object",
                             "description": "schema object containing named schema objects that define each property the content model schema. Maximum nesting of 5 for each named schema object",
@@ -195,9 +185,7 @@ async def generate_structured_output_schema(json_object, system_msg="default") -
                                 {
                                     "type": "object",
                                     "properties": {
-                                        "type": {
-                                            "type": "string"
-                                        },
+                                        "type": {"type": "string"},
                                         "properties": {
                                             "oneOf": [
                                                 {
@@ -210,27 +198,37 @@ async def generate_structured_output_schema(json_object, system_msg="default") -
                                                                 "properties": {
                                                                     "description": {
                                                                         "type": "string",
-                                                                        "description": "the description of the named schema object"
+                                                                        "description": "the description of the named schema object",
                                                                     },
                                                                     "type": {
                                                                         "description": "the type of an element in a named schmea object",
                                                                         "type": "string",
-                                                                        "enum": ["string", "number", "boolean", "integer", "object", "array"]
+                                                                        "enum": [
+                                                                            "string",
+                                                                            "number",
+                                                                            "boolean",
+                                                                            "integer",
+                                                                            "object",
+                                                                            "array",
+                                                                        ],
                                                                     },
                                                                     "properties": {
                                                                         "type": "object",
                                                                         "enum": [],
-                                                                        "additionalProperties": False
+                                                                        "additionalProperties": False,
                                                                     },
                                                                     "required": {
                                                                         "type": "array",
                                                                         "items": {
                                                                             "type": "string"
-                                                                        }
-                                                                    }
+                                                                        },
+                                                                    },
                                                                 },
-                                                                "required": ["description", "type"],
-                                                                "additionalProperties": False
+                                                                "required": [
+                                                                    "description",
+                                                                    "type",
+                                                                ],
+                                                                "additionalProperties": False,
                                                             }
                                                         ],
                                                     }
@@ -239,49 +237,49 @@ async def generate_structured_output_schema(json_object, system_msg="default") -
                                         },
                                         "required": {
                                             "type": "array",
-                                            "items": {
-                                                "type": "string"
-                                            }
-                                        }
+                                            "items": {"type": "string"},
+                                        },
                                     },
                                     "required": ["type", "properties", "required"],
-                                    "additionalProperties": False
+                                    "additionalProperties": False,
                                 }
-
-                            ]
-                        }
-
+                            ],
+                        },
                     },
-                    "required": ["name", "description", "schema"]
-                }
-            }
+                    "required": ["name", "description", "schema"],
+                },
+            },
         }
     ]
 
     SchemaGenerator.tool_choice = {
-        "type": "function", "function": {"name": "Tool_Schema"}}
+        "type": "function",
+        "function": {"name": "Tool_Schema"},
+    }
 
-    client_reply = await SchemaGenerator.function_call_legacy_structured_output(sys_msg, transform_prompt)
+    client_reply = await SchemaGenerator.function_call_legacy_structured_output(
+        sys_msg, transform_prompt
+    )
 
     if client_reply.error:
         raise ClientError(e=client_reply.error) from client_reply.error
     generated_schema = client_reply.content[0].function.arguments
 
     output_json = json.loads(generated_schema)
-    #save_json_file(output_json, "schema_output.json")
+    # save_json_file(output_json, "schema_output.json")
 
     return generated_schema
 
 
 async def structured_outputs_generator(
-    transform_prompt, 
-    schema, 
-    system_msg="default", 
-    input_type='json', 
-    module_name='', 
+    transform_prompt,
+    schema,
+    system_msg="default",
+    input_type="json",
+    module_name="",
     params=None,
-    model='', 
-    vendor='openai',
+    model="",
+    vendor="openai",
     client=None,
     *,
     input_tokens=None,
@@ -293,13 +291,15 @@ async def structured_outputs_generator(
     options = dict(params) if params is not None else {}
     configured = options.pop("client", None)
     if client is not None and configured is not None and client is not configured:
-        raise ValueError("Supply one client through client or params, not conflicting clients.")
+        raise ValueError(
+            "Supply one client through client or params, not conflicting clients."
+        )
     if client is None:
         client = configured if configured is not None else make_client(vendor)
     if client.vendor != vendor:
         raise ValueError("The injected client vendor does not match vendor.")
 
-    if vendor == 'google':
+    if vendor == "google":
         max_tokens = 65536
     else:
         if model in ["gpt-5.1", "gpt-5.2"]:
@@ -308,7 +308,7 @@ async def structured_outputs_generator(
             max_tokens = 32768
 
     if system_msg == "default":
-        sys_msg = f"""Generate a JSON schema for the given content model."""
+        sys_msg = """Generate a JSON schema for the given content model."""
     else:
         sys_msg = system_msg
 
@@ -323,16 +323,31 @@ async def structured_outputs_generator(
     if cancel is not None:
         call_options["cancel"] = cancel
 
-    if model != '':
-        client_reply = await generate.structured_output(system_msg=sys_msg, prompt=transform_prompt, schema=schema, input_type=input_type, module_name=module_name, model=model, **call_options)
+    if model != "":
+        client_reply = await generate.structured_output(
+            system_msg=sys_msg,
+            prompt=transform_prompt,
+            schema=schema,
+            input_type=input_type,
+            module_name=module_name,
+            model=model,
+            **call_options,
+        )
     else:
-        client_reply = await generate.structured_output(system_msg=sys_msg, prompt=transform_prompt, schema=schema, input_type=input_type, module_name=module_name, **call_options)
+        client_reply = await generate.structured_output(
+            system_msg=sys_msg,
+            prompt=transform_prompt,
+            schema=schema,
+            input_type=input_type,
+            module_name=module_name,
+            **call_options,
+        )
 
     if client_reply.error:
         raise ClientError(e=client_reply.error) from client_reply.error
 
     output_json = json.loads(client_reply.content)
-    #save_json_file(output_json, "latest_structured_outout.json")
+    # save_json_file(output_json, "latest_structured_outout.json")
     return output_json
 
 
@@ -341,13 +356,16 @@ def pydantic_model_generator(json_input, output_file, template_dir):
     Generates pydantic models class using datamodel-codegen and outputs to output_dir
 
     """
-    action_string = f'datamodel-codegen --input {
-        json_input} --input-file-type jsonschema --output-model-type pydantic_v2.BaseModel --output {output_file} --custom-template-dir {template_dir}'
+    action_string = f"datamodel-codegen --input {
+        json_input
+    } --input-file-type jsonschema --output-model-type pydantic_v2.BaseModel --output {
+        output_file
+    } --custom-template-dir {template_dir}"
 
     try:
-        print('running action script')
+        print("running action script")
         run_script_action(action_string)
-        print('success, rebuilding model now...')
+        print("success, rebuilding model now...")
         add_model_rebuild_calls(output_file)
 
     except Exception as e:
@@ -366,15 +384,15 @@ def reformat_generated_schema(schema_object, input_file, output_model_filepath):
         "type": "object",
         "properties": schema_object["schema"]["properties"],
         "required": schema_object["schema"]["required"],
-        "additionalProperties": False
+        "additionalProperties": False,
     }
 
     with open(input_file, "w") as f:
         json.dump(reformatted_schema, f, indent=4)
 
-    template_file = os.getcwd() + '/app/models/custom_templates/'
+    template_file = os.getcwd() + "/app/models/custom_templates/"
 
-    return (pydantic_model_generator(input_file, output_model_filepath, template_file))
+    return pydantic_model_generator(input_file, output_model_filepath, template_file)
 
 
 def find_recursive_patterns(filepath: str) -> dict[str, list[str]]:
@@ -382,14 +400,14 @@ def find_recursive_patterns(filepath: str) -> dict[str, list[str]]:
     Finds classes containing list[BaseModel] or dict[..., BaseModel] fields.
     Direct BaseModel references are excluded from the results.
     """
-    with open(filepath, 'r') as f:
+    with open(filepath, "r") as f:
         tree = ast.parse(f.read())
 
     # Identify all BaseModel-derived classes
     base_models = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef):
-            if any(isinstance(b, ast.Name) and b.id == 'BaseModel' for b in node.bases):
+            if any(isinstance(b, ast.Name) and b.id == "BaseModel" for b in node.bases):
                 base_models.add(node.name)
 
     result = {}
@@ -399,7 +417,9 @@ def find_recursive_patterns(filepath: str) -> dict[str, list[str]]:
             collection_fields = []
 
             for body_item in node.body:
-                if isinstance(body_item, ast.AnnAssign) and isinstance(body_item.target, ast.Name):
+                if isinstance(body_item, ast.AnnAssign) and isinstance(
+                    body_item.target, ast.Name
+                ):
                     field_name = body_item.target.id
                     annotation = body_item.annotation
 
@@ -411,18 +431,23 @@ def find_recursive_patterns(filepath: str) -> dict[str, list[str]]:
                         if isinstance(annotation.value, ast.Name):
                             container_type = annotation.value.id
                         elif isinstance(annotation.value, ast.Attribute):
-                            container_type = annotation.value.attr  # For typing.list/typing.dict
+                            container_type = (
+                                annotation.value.attr
+                            )  # For typing.list/typing.dict
 
                         # Extract contained type
                         slice_node = annotation.slice
                         if isinstance(slice_node, ast.Index):  # Python < 3.9
                             slice_node = slice_node.value
 
-                        if container_type == 'list':
+                        if container_type == "list":
                             if isinstance(slice_node, ast.Name):
                                 value_type = slice_node.id
-                        elif container_type == 'dict':
-                            if isinstance(slice_node, ast.Tuple) and len(slice_node.elts) > 1:
+                        elif container_type == "dict":
+                            if (
+                                isinstance(slice_node, ast.Tuple)
+                                and len(slice_node.elts) > 1
+                            ):
                                 # dict value type
                                 value_type_node = slice_node.elts[1]
                                 if isinstance(value_type_node, ast.Name):
@@ -446,11 +471,11 @@ def add_model_rebuild_calls(filepath: str):
     """
     target_classes = find_recursive_patterns(filepath).keys()
 
-    with open(filepath, 'r') as f:
+    with open(filepath, "r") as f:
         content = f.read()
 
     tree = ast.parse(content)
-    lines = content.split('\n')
+    lines = content.split("\n")
     insertions = []
 
     for node in ast.walk(tree):
@@ -476,11 +501,16 @@ def add_model_rebuild_calls(filepath: str):
         lines.insert(insert_index, call)
 
     # Write back to file with original line endings
-    with open(filepath, 'w', newline='') as f:
-        f.write('\n'.join(lines))
+    with open(filepath, "w", newline="") as f:
+        f.write("\n".join(lines))
 
 
-async def GeneratePydanticModelStructuredOutput(prompt, schema_object_filepath, new_output_schema_filepath, new_pydantic_model_filepath):
+async def GeneratePydanticModelStructuredOutput(
+    prompt,
+    schema_object_filepath,
+    new_output_schema_filepath,
+    new_pydantic_model_filepath,
+):
 
     schema_object = {}
     with open(schema_object_filepath) as f:
@@ -488,37 +518,28 @@ async def GeneratePydanticModelStructuredOutput(prompt, schema_object_filepath, 
 
     input_file = new_output_schema_filepath
     schema_title = schema_object["name"]
-    module_name = os.path.splitext(
-        os.path.basename(new_pydantic_model_filepath))[0]
+    module_name = os.path.splitext(os.path.basename(new_pydantic_model_filepath))[0]
 
-    reformat_generated_schema(
-        schema_object, input_file, new_pydantic_model_filepath)
+    reformat_generated_schema(schema_object, input_file, new_pydantic_model_filepath)
 
     final_output = await structured_outputs_generator(
-        prompt, schema_title, input_type='pydantic', module_name=module_name
+        prompt, schema_title, input_type="pydantic", module_name=module_name
     )
 
     return final_output
 
 
-
 async def responses_structured_output(
-    model, 
-    system_msg, 
-    prompt, 
-    pydantic_model,
-    client=None
+    model, system_msg, prompt, pydantic_model, client=None
 ):
     client = client if client is not None else make_async_openai_client()
     response = await client.responses.parse(
         model=model,
         instructions=system_msg,
         input=prompt,
-        reasoning={
-            "effort": "low"
-        },
+        reasoning={"effort": "low"},
         text_format=pydantic_model,
     )
 
-    #json = response.output_parsed.model_dump()
-    return response.output_parsed 
+    # json = response.output_parsed.model_dump()
+    return response.output_parsed

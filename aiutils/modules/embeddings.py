@@ -1,19 +1,13 @@
 import tiktoken
 
-
-from ..clients import make_client, Vendor
-from ..models import EmbeddingModels
+from ..clients import Vendor, make_client
 from ..exceptions import ClientError
+from ..models import EmbeddingModels
+
+ENCODING_NAME = "cl100k_base"
 
 
-ENCODING_NAME = 'cl100k_base'
-
-
-def truncate_to_token_limit(
-    text: str,
-    model: str,
-    max_tokens: int = 8191
-):
+def truncate_to_token_limit(text: str, model: str, max_tokens: int = 8191):
     encoding = tiktoken.encoding_for_model(model)
     tokens = encoding.encode(text)
     length = len(tokens)
@@ -21,7 +15,7 @@ def truncate_to_token_limit(
     if length <= max_tokens:
         return text
 
-    print(f'Chunk too large ({length}), truncating to {max_tokens} tokens')
+    print(f"Chunk too large ({length}), truncating to {max_tokens} tokens")
     truncated_text = encoding.decode(tokens[:max_tokens])
     return truncated_text
 
@@ -36,7 +30,7 @@ async def get_embedding(
     client=None,
     model=EmbeddingModels.LARGE,
     dimensions=3072,
-    encoding_format="float"
+    encoding_format="float",
 ) -> list[float]:
     """Get an embedding for text.
 
@@ -59,8 +53,7 @@ async def get_embedding(
     client = make_client(Vendor.OPENAI) if client is None else client
     match model:
         case EmbeddingModels.SMALL | EmbeddingModels.LEGACY:
-            if dimensions > min_dimensions:
-                dimensions = min_dimensions
+            dimensions = min(dimensions, min_dimensions)
 
     truncated_text = truncate_to_token_limit(text, model)
 
@@ -68,7 +61,7 @@ async def get_embedding(
         input=truncated_text,
         model=model,
         encoding_format=encoding_format,
-        dimensions=dimensions
+        dimensions=dimensions,
     )
     if isinstance(response, Exception):
         raise ClientError(e=response) from response
