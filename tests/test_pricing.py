@@ -1,8 +1,14 @@
-from pydantic import ValidationError
 import pytest
+from pydantic import ValidationError
 
 from aiutils import pricing
-from aiutils.pricing import Currency, Price, calculate_token_cost, convert_currency, get_price
+from aiutils.pricing import (
+    Currency,
+    Price,
+    calculate_token_cost,
+    convert_currency,
+    get_price,
+)
 
 
 @pytest.mark.parametrize(
@@ -100,7 +106,7 @@ def test_custom_price_table(custom_price):
 
 @pytest.fixture
 def invalid_price(field, value):
-    values = dict(name="test", input=1, output=2, cached_input=None)
+    values = {"name": "test", "input": 1, "output": 2, "cached_input": None}
     values[field] = value
     return values
 
