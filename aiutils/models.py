@@ -8,14 +8,14 @@ class Vendor(StrEnum):
     BRAVE = "brave"
 
 
-class _GoogleModels:
+class GoogleModels(StrEnum):
     gemini_3_pro = "gemini-3-pro-preview"
     gemini_25_flash = "gemini-2.5-flash"
     gemini_25_pro = "gemini-2.5-pro"
     gemini_25_flash_lite = "gemini-2.5-flash-lite"
 
 
-class _OpenAIModels:
+class OpenAIModels(StrEnum):
     gpt_6_3_astra = "gpt-6.3-astra"
     gpt_6_2_astra = "gpt-6.2-astra"
     gpt_6_2_sol = "gpt-6.2-sol"
@@ -93,6 +93,7 @@ class _OpenAIModels:
     davinci_002 = "davinci-002"
     babbage_002 = "babbage-002"
 
+
 class LegacyModels:
     smarter = "gpt-4.1"
     o4mini = "o4-mini"
@@ -122,19 +123,108 @@ class TypeSafeModels:
     jev = "jev-latest"
 
 
-def _model_members(*sources):
-    return {
-        name: value
-        for source in sources
-        for name, value in vars(source).items()
-        if not name.startswith('_') and isinstance(value, str)
-    }
+class TextModels(StrEnum):
+    gemini_3_pro = GoogleModels.gemini_3_pro
+    gemini_25_flash = GoogleModels.gemini_25_flash
+    gemini_25_pro = GoogleModels.gemini_25_pro
+    gemini_25_flash_lite = GoogleModels.gemini_25_flash_lite
+
+    gpt_6_3_astra = OpenAIModels.gpt_6_3_astra
+    gpt_6_2_astra = OpenAIModels.gpt_6_2_astra
+    gpt_6_2_sol = OpenAIModels.gpt_6_2_sol
+    gpt_6_1_sol = OpenAIModels.gpt_6_1_sol
+    gpt_6_1_terra = OpenAIModels.gpt_6_1_terra
+    gpt_6_astra = OpenAIModels.gpt_6_astra
+    gpt_6_sol = OpenAIModels.gpt_6_sol
+    gpt_6_luna = OpenAIModels.gpt_6_luna
+    gpt_5_6_sol = OpenAIModels.gpt_5_6_sol
+    gpt_5_6_terra = OpenAIModels.gpt_5_6_terra
+    gpt_5_6_luna = OpenAIModels.gpt_5_6_luna
+    gpt_5_5 = OpenAIModels.gpt_5_5
+    gpt_5_5_pro = OpenAIModels.gpt_5_5_pro
+    gpt_6_2_cyber = OpenAIModels.gpt_6_2_cyber
+    gpt_6_cyber = OpenAIModels.gpt_6_cyber
+    gpt_5_6_cyber = OpenAIModels.gpt_5_6_cyber
+    gpt_rosalind_research = OpenAIModels.gpt_rosalind_research
+    chat_latest = OpenAIModels.chat_latest
+    gpt_oss_120b = OpenAIModels.gpt_oss_120b
+    gpt_oss_20b = OpenAIModels.gpt_oss_20b
+    o3 = OpenAIModels.o3
+    o3_pro = OpenAIModels.o3_pro
+    gpt_5 = OpenAIModels.gpt_5
+    gpt_5_mini = OpenAIModels.gpt_5_mini
+    gpt_5_1 = OpenAIModels.gpt_5_1
+    gpt_5_2 = OpenAIModels.gpt_5_2
+    gpt_5_1_codex = OpenAIModels.gpt_5_1_codex
+    gpt_5_2_codex = OpenAIModels.gpt_5_2_codex
+    gpt_5_1_codex_mini = OpenAIModels.gpt_5_1_codex_mini
+    gpt_5_nano = OpenAIModels.gpt_5_nano
+    o1 = OpenAIModels.o1
+    o1_preview = OpenAIModels.o1_preview
+    o1_mini = OpenAIModels.o1_mini
+    o3_mini = OpenAIModels.o3_mini
+    o4_mini = OpenAIModels.o4_mini
+    gpt_3_5_turbo = OpenAIModels.gpt_3_5_turbo
+    gpt_4 = OpenAIModels.gpt_4
+    gpt_4_turbo = OpenAIModels.gpt_4_turbo
+    gpt_4o = OpenAIModels.gpt_4o
+    gpt_4o_mini = OpenAIModels.gpt_4o_mini
+    gpt_4_5_preview = OpenAIModels.gpt_4_5_preview
+    gpt_4_1 = OpenAIModels.gpt_4_1
+    gpt_4_1_mini = OpenAIModels.gpt_4_1_mini
+    gpt_4_1_nano = OpenAIModels.gpt_4_1_nano
+    gpt_4_1_2025_04_14 = OpenAIModels.gpt_4_1_2025_04_14
+    gpt_4_1_mini_2025_04_14 = OpenAIModels.gpt_4_1_mini_2025_04_14
+    gpt_4_1_nano_2025_04_14 = OpenAIModels.gpt_4_1_nano_2025_04_14
+    gpt_5_4 = OpenAIModels.gpt_5_4
+    gpt_5_4_mini = OpenAIModels.gpt_5_4_mini
+    gpt_5_4_nano = OpenAIModels.gpt_5_4_nano
+    gpt_5_4_pro = OpenAIModels.gpt_5_4_pro
+    gpt_5_2_pro = OpenAIModels.gpt_5_2_pro
+    gpt_5_pro = OpenAIModels.gpt_5_pro
+    o1_pro = OpenAIModels.o1_pro
+    gpt_4o_2024_05_13 = OpenAIModels.gpt_4o_2024_05_13
+    gpt_4_turbo_2024_04_09 = OpenAIModels.gpt_4_turbo_2024_04_09
+    gpt_4_0125_preview = OpenAIModels.gpt_4_0125_preview
+    gpt_4_1106_preview = OpenAIModels.gpt_4_1106_preview
+    gpt_4_1106_vision_preview = OpenAIModels.gpt_4_1106_vision_preview
+    gpt_4_0613 = OpenAIModels.gpt_4_0613
+    gpt_4_0314 = OpenAIModels.gpt_4_0314
+    gpt_4_32k = OpenAIModels.gpt_4_32k
+    gpt_3_5_turbo_0125 = OpenAIModels.gpt_3_5_turbo_0125
+    gpt_3_5_turbo_1106 = OpenAIModels.gpt_3_5_turbo_1106
+    gpt_3_5_turbo_0613 = OpenAIModels.gpt_3_5_turbo_0613
+    gpt_3_5_0301 = OpenAIModels.gpt_3_5_0301
+    gpt_3_5_turbo_instruct = OpenAIModels.gpt_3_5_turbo_instruct
+    gpt_3_5_turbo_16k_0613 = OpenAIModels.gpt_3_5_turbo_16k_0613
+    davinci_002 = OpenAIModels.davinci_002
+    babbage_002 = OpenAIModels.babbage_002
+
+    smarter = LegacyModels.smarter
+    o4mini = LegacyModels.o4mini
+    latest = LegacyModels.latest
+    latest_mini = LegacyModels.latest_mini
+    previous = LegacyModels.previous
+    previous1 = LegacyModels.previous1
+    legacy = LegacyModels.legacy
+    og = LegacyModels.og
+    alpha = LegacyModels.alpha
+    turbo4 = LegacyModels.turbo4
+    hipster = LegacyModels.hipster
+    hipster_latest = LegacyModels.hipster_latest
+    hipster_mini = LegacyModels.hipster_mini
+    turbo35 = LegacyModels.turbo35
+    preview45 = LegacyModels.preview45
+    o1preview = LegacyModels.o1preview
+    o1mini = LegacyModels.o1mini
+    o3mini = LegacyModels.o3mini
+    nano41 = LegacyModels.nano41
 
 
-GoogleModels = StrEnum('GoogleModels', _model_members(_GoogleModels))
-OpenAIModels = StrEnum('OpenAIModels', _model_members(_OpenAIModels))
-TextModels = StrEnum('TextModels', _model_members(_GoogleModels, _OpenAIModels, LegacyModels))
-ClassificationModels = StrEnum('ClassificationModels', _model_members(TypeSafeModels))
+class ClassificationModels(StrEnum):
+    jev_1_14_0 = TypeSafeModels.jev_1_14_0
+    jev_1_13_0 = TypeSafeModels.jev_1_13_0
+    jev = TypeSafeModels.jev
 
 
 class EmbeddingModels(StrEnum):

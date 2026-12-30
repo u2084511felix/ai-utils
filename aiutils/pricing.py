@@ -1,5 +1,6 @@
 """Model token prices and currency conversion."""
 from enum import StrEnum
+from typing import TypedDict
 
 
 from pydantic import BaseModel, ConfigDict, NonNegativeFloat, Field, PositiveFloat
@@ -31,24 +32,31 @@ FX_RATES: dict[Currency, float] = {
     Currency.EUR: 1.12,
 }
 
+
+class _Rates(TypedDict):
+    input: float
+    cached_input: float | None
+    output: float
+
+
 # Standard USD rates per million tokens.
 # https://developers.openai.com/api/docs/pricing
-_TIERED_PRICES_USD = {
-    TM("gpt-6.3-astra"): {"input": 8, "cached_input": 0.40, "output": 40},
-    TM("gpt-6.2-astra"): {"input": 8, "cached_input": 0.40, "output": 40},
-    TM("gpt-6.2-sol"): {"input": 2, "cached_input": 0.10, "output": 10},
-    TM("gpt-6.1-sol"): {"input": 2, "cached_input": 0.10, "output": 10},
-    TM("gpt-6.1-terra"): {"input": 1, "cached_input": 0.05, "output": 5},
-    TM("gpt-6-astra"): {"input": 10, "cached_input": 1.00, "output": 50},
-    TM("gpt-6-sol"): {"input": 2, "cached_input": 0.20, "output": 10},
-    TM("gpt-6-luna"): {"input": 0.10, "cached_input": 0.01, "output": 0.50},
-    TM("gpt-5.6-sol"): {"input": 5, "cached_input": 0.50, "output": 30},
-    TM("gpt-5.6-terra"): {"input": 2, "cached_input": 0.20, "output": 12},
-    TM("gpt-5.6-luna"): {"input": 0.20, "cached_input": 0.02, "output": 1.20},
-    TM("gpt-5.5"): {"input": 5, "cached_input": 0.50, "output": 30},
-    TM("gpt-5.5-pro"): {"input": 30, "cached_input": None, "output": 180},
-    TM("gpt-6.2-cyber"): {"input": 40, "cached_input": 2.00, "output": 200},
-    TM("gpt-6-cyber"): {"input": 20, "cached_input": 2.00, "output": 100},
+_TIERED_PRICES_USD: dict[str, _Rates] = {
+    TM.gpt_6_3_astra: {"input": 8, "cached_input": 0.40, "output": 40},
+    TM.gpt_6_2_astra: {"input": 8, "cached_input": 0.40, "output": 40},
+    TM.gpt_6_2_sol: {"input": 2, "cached_input": 0.10, "output": 10},
+    TM.gpt_6_1_sol: {"input": 2, "cached_input": 0.10, "output": 10},
+    TM.gpt_6_1_terra: {"input": 1, "cached_input": 0.05, "output": 5},
+    TM.gpt_6_astra: {"input": 10, "cached_input": 1.00, "output": 50},
+    TM.gpt_6_sol: {"input": 2, "cached_input": 0.20, "output": 10},
+    TM.gpt_6_luna: {"input": 0.10, "cached_input": 0.01, "output": 0.50},
+    TM.gpt_5_6_sol: {"input": 5, "cached_input": 0.50, "output": 30},
+    TM.gpt_5_6_terra: {"input": 2, "cached_input": 0.20, "output": 12},
+    TM.gpt_5_6_luna: {"input": 0.20, "cached_input": 0.02, "output": 1.20},
+    TM.gpt_5_5: {"input": 5, "cached_input": 0.50, "output": 30},
+    TM.gpt_5_5_pro: {"input": 30, "cached_input": None, "output": 180},
+    TM.gpt_6_2_cyber: {"input": 40, "cached_input": 2.00, "output": 200},
+    TM.gpt_6_cyber: {"input": 20, "cached_input": 2.00, "output": 100},
 }
 
 _IMAGE_MODELS = (
@@ -67,15 +75,16 @@ MINUTE_PRICES_USD = {
     AM.gpt_transcribe: {"audio": 0.0045},
 }
 
-_PRICES_USD = {  # TODO: Update these prices when provider prices change.
+# TODO: Update these prices when provider prices change.
+_PRICES_USD: dict[str, _Rates] = {
     **_TIERED_PRICES_USD,
-    TM("gpt-5.6-cyber"): {"input": 12.50, "cached_input": 1.25, "output": 75},
-    TM("gpt-rosalind-research"): {
+    TM.gpt_5_6_cyber: {"input": 12.50, "cached_input": 1.25, "output": 75},
+    TM.gpt_rosalind_research: {
         "input": 5,
         "cached_input": 0.50,
         "output": 25,
     },
-    TM("chat-latest"): {"input": 5, "cached_input": 0.50, "output": 30},
+    TM.chat_latest: {"input": 5, "cached_input": 0.50, "output": 30},
     MM.omni_moderation_latest: {"input": 0, "cached_input": None, "output": 0},
     # Use image tokens for image models and audio tokens for audio models.
     **{
